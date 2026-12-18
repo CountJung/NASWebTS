@@ -11,6 +11,8 @@ export interface FileInfo {
   size: number;
   createdAt: Date;
   updatedAt: Date;
+  /** Path relative to the storage root, using '/' separators. Set by views that list files from many folders. */
+  path?: string;
 }
 
 @Injectable()
@@ -267,6 +269,8 @@ export class FilesService {
               size: stats.size,
               createdAt: stats.birthtime,
               updatedAt: stats.mtime,
+              // Lets the client open, download or locate the file outside the current folder.
+              path: path.relative(this.rootPath, filePath).split(path.sep).join('/'),
             });
           }
         } catch (e) {

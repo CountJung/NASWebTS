@@ -2,158 +2,119 @@
 
 import * as React from 'react';
 import Card from '@mui/material/Card';
-import CardContent from '@mui/material/CardContent';
 import Typography from '@mui/material/Typography';
-import FolderIcon from '@mui/icons-material/Folder';
-import InsertDriveFileIcon from '@mui/icons-material/InsertDriveFile';
 import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
-import Menu from '@mui/material/Menu';
-import MenuItem from '@mui/material/MenuItem';
 import Checkbox from '@mui/material/Checkbox';
+import Tooltip from '@mui/material/Tooltip';
 import { FileInfo } from '@/types/file';
+import { formatBytes, formatDate } from '@/lib/format';
+import FileTypeIcon from './FileTypeIcon';
+import FileActionsMenu, { FileItemActions, useItemMenu } from './FileActionsMenu';
+import { getSelectionMode, handleItemKeyDown } from './itemInteractions';
 
 interface FileGridItemProps {
   file: FileInfo;
+  itemId: string;
   selected: boolean;
-  onSelect: (file: FileInfo, multi: boolean) => void;
-  onNavigate: (file: FileInfo) => void;
-  onDelete: (file: FileInfo) => void;
-  onRename: (file: FileInfo) => void;
-  onRestore?: (file: FileInfo) => void;
-  isTrash?: boolean;
+  actions: FileItemActions;
+  /** Secondary line shown under the name, e.g. the containing folder in Recent. */
+  subtitle?: string;
 }
 
-export default function FileGridItem({ 
-  file, 
-  selected, 
-  onSelect, 
-  onNavigate, 
-  onDelete, 
-  onRename,
-  onRestore,
-  isTrash
-}: FileGridItemProps) {
-  const [anchorEl, setAnchorEl] = React.useState<null | HTMLElement>(null);
-  const open = Boolean(anchorEl);
-
-  const handleMenuClick = (event: React.MouseEvent<HTMLElement>) => {
-    event.stopPropagation();
-    setAnchorEl(event.currentTarget);
-  };
-
-  const handleClose = (event: React.MouseEvent<HTMLElement>) => {
-    event.stopPropagation();
-    setAnchorEl(null);
-  };
-
-  const handleDelete = (event: React.MouseEvent<HTMLElement>) => {
-    handleClose(event);
-    onDelete(file);
-  };
-
-  const handleRename = (event: React.MouseEvent<HTMLElement>) => {
-    handleClose(event);
-    onRename(file);
-  };
-
-  const handleRestore = (event: React.MouseEvent<HTMLElement>) => {
-    handleClose(event);
-    if (onRestore) onRestore(file);
-  };
-
-  const handleClick = (event: React.MouseEvent) => {
-    onSelect(file, event.ctrlKey || event.metaKey);
-  };
-
-  const handleDoubleClick = () => {
-    onNavigate(file);
-  };
+function FileGridItem({ file, itemId, selected, actions, subtitle }: FileGridItemProps) {
+  const menu = useItemMenu();
+  const isFolder = file.type === 'directory';
+  const meta = isFolder ? formatDate(file.updatedAt) : `${formatBytes(file.size)} · ${formatDate(file.updatedAt)}`;
 
   return (
-    <Card 
+    <Card
       className="selectable-item"
-      data-id={file.name}
-      sx={{ 
-        cursor: 'pointer', 
-        bgcolor: 'background.paper',
-        backgroundImage: (theme) => selected 
-          ? `linear-gradient(${theme.palette.action.selected}, ${theme.palette.action.selected})` 
-          : 'none',
-        '&:hover': { 
-          borderColor: 'primary.main',
-          backgroundImage: (theme) => selected 
-            ? `linear-gradient(${theme.palette.action.selected}, ${theme.palette.action.selected}), linear-gradient(${theme.palette.action.hover}, ${theme.palette.action.hover})`
-            : `linear-gradient(${theme.palette.action.hover}, ${theme.palette.action.hover})`
-        },
+      data-id={itemId}
+      role="option"
+      aria-selected={selected}
+      aria-label={`${isFolder ? 'Folder' : 'File'} ${file.name}`}
+      tabIndex={0}
+      variant="outlined"
+      onClick={(event) => actions.onSelect(file, getSelectionMode(event))}
+      onDoubleClick={() => actions.onOpen(file)}
+      onContextMenu={menu.openFromContextMenu}
+      onKeyDown={(event) => handleItemKeyDown(event, file, actions, menu)}
+      sx={{
+        cursor: 'pointer',
+        userSelect: 'none',
         height: '100%',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
-        justifyContent: 'center',
-        p: 2,
+        px: 1.5,
+        pt: 3,
+        pb: 1.5,
         position: 'relative',
-        border: 1,
-        borderColor: selected ? 'primary.main' : 'divider'
+        borderColor: selected ? 'primary.main' : 'divider',
+        bgcolor: selected ? 'action.selected' : 'background.paper',
+        transition: (theme) => theme.transitions.create(['border-color', 'box-shadow', 'background-color']),
+        '&:hover': { borderColor: 'primary.light', boxShadow: 2 },
+        '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 },
+        // Reveal the checkbox and menu on hover/focus; always show on touch devices.
+        '& .item-control': { opacity: selected ? 1 : 0, transition: 'opacity 120ms' },
+        '&:hover .item-control, &:focus-within .item-control': { opacity: 1 },
+        '@media (hover: none)': { '& .item-control': { opacity: 1 } },
       }}
-      onClick={handleClick}
-      onDoubleClick={handleDoubleClick}
     >
       <Checkbox
+        className="item-control"
         checked={selected}
-        onChange={() => onSelect(file, true)}
+        onChange={() => actions.onSelect(file, 'toggle')}
         onClick={(e) => e.stopPropagation()}
-        sx={{ 
-          position: 'absolute', 
-          top: 4, 
-          left: 4,
-          display: selected ? 'flex' : 'none',
-          '.MuiCard-root:hover &': { display: 'flex' }
-        }}
+        onDoubleClick={(e) => e.stopPropagation()}
+        slotProps={{ input: { 'aria-label': `Select ${file.name}` } }}
+        sx={{ position: 'absolute', top: 2, left: 2 }}
         size="small"
       />
 
-      <IconButton
-        aria-label="more"
-        id={`long-button-${file.name}`}
-        aria-controls={open ? `long-menu-${file.name}` : undefined}
-        aria-expanded={open ? 'true' : undefined}
-        aria-haspopup="true"
-        onClick={handleMenuClick}
-        sx={{ position: 'absolute', top: 4, right: 4 }}
-        size="small"
-      >
-        <MoreVertIcon fontSize="small" />
-      </IconButton>
-      <Menu
-        id={`long-menu-${file.name}`}
-        MenuListProps={{
-          'aria-labelledby': `long-button-${file.name}`,
-        }}
-        anchorEl={anchorEl}
-        open={open}
-        onClose={handleClose}
-      >
-        {isTrash ? (
-          <MenuItem onClick={handleRestore}>Restore</MenuItem>
-        ) : (
-          <MenuItem onClick={handleRename}>Rename</MenuItem>
-        )}
-        <MenuItem onClick={handleDelete} sx={{ color: 'error.main' }}>Delete</MenuItem>
-      </Menu>
+      <Tooltip title="More actions">
+        <IconButton
+          className="item-control"
+          aria-label={`More actions for ${file.name}`}
+          aria-haspopup="menu"
+          onClick={menu.openFromButton}
+          onDoubleClick={(e) => e.stopPropagation()}
+          sx={{ position: 'absolute', top: 2, right: 2 }}
+          size="small"
+        >
+          <MoreVertIcon fontSize="small" />
+        </IconButton>
+      </Tooltip>
+      <FileActionsMenu file={file} anchor={menu.anchor} actions={actions} onClose={menu.close} />
 
-      <Box sx={{ fontSize: 60, color: file.type === 'directory' ? 'primary.main' : 'text.secondary' }}>
-        {file.type === 'directory' ? <FolderIcon fontSize="inherit" /> : <InsertDriveFileIcon fontSize="inherit" />}
-      </Box>
-      <CardContent sx={{ p: 1, '&:last-child': { pb: 1 }, width: '100%', textAlign: 'center' }}>
-        <Typography variant="body2" noWrap title={file.name}>
-          {file.name}
+      <FileTypeIcon file={file} sx={{ fontSize: 56, mb: 1 }} />
+      <Typography
+        variant="body2"
+        title={file.name}
+        sx={{
+          width: '100%',
+          textAlign: 'center',
+          fontWeight: 500,
+          wordBreak: 'break-word',
+          display: '-webkit-box',
+          WebkitLineClamp: 2,
+          WebkitBoxOrient: 'vertical',
+          overflow: 'hidden',
+          minHeight: '2.86em',
+        }}
+      >
+        {file.name}
+      </Typography>
+      {subtitle && (
+        <Typography variant="caption" color="text.secondary" noWrap title={subtitle} sx={{ width: '100%', textAlign: 'center' }}>
+          {subtitle}
         </Typography>
-        <Typography variant="caption" color="text.secondary" display="block">
-          {file.type === 'directory' ? '-' : `${(file.size / 1024).toFixed(1)} KB`}
-        </Typography>
-      </CardContent>
+      )}
+      <Box sx={{ typography: 'caption', color: 'text.secondary', mt: 0.25 }}>{meta}</Box>
     </Card>
   );
 }
+
+export default React.memo(FileGridItem);

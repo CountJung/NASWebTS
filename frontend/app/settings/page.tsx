@@ -5,11 +5,13 @@ import {
   Box, Typography, Table, TableBody, TableCell, TableContainer, 
   TableHead, TableRow, Paper, Select, MenuItem, IconButton,
   useTheme, useMediaQuery, Card, CardContent, Stack,
-  Tabs, Tab, TextField, Button, Alert, CircularProgress
+  Tabs, Tab, TextField, Button, Alert, CircularProgress, Snackbar
 } from '@mui/material';
 import DeleteIcon from '@mui/icons-material/Delete';
 import SaveIcon from '@mui/icons-material/Save';
 import api from '../../lib/api';
+import { getApiErrorMessage } from '../../lib/errors';
+import ConfirmDialog from '../../components/FileExplorer/ConfirmDialog';
 import { UserRole } from '../../types/user';
 
 interface User {
@@ -65,6 +67,10 @@ export default function SettingsPage() {
   const [configLoading, setConfigLoading] = useState(false);
   const [configMessage, setConfigMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
 
+  const [notice, setNotice] = useState<{ severity: 'success' | 'error'; text: string } | null>(null);
+  const [userToDelete, setUserToDelete] = useState<User | null>(null);
+  const [deletingUser, setDeletingUser] = useState(false);
+
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
 
@@ -96,19 +102,29 @@ export default function SettingsPage() {
   const handleRoleChange = async (id: string, newRole: UserRole) => {
     try {
       await api.patch(`/users/${id}/role`, { role: newRole });
-      setUsers(users.map(u => u.id === id ? { ...u, role: newRole } : u));
-    } catch {
-      alert('Failed to update role');
+      setUsers((prev) => prev.map(u => u.id === id ? { ...u, role: newRole } : u));
+      setNotice({ severity: 'success', text: `Role changed to ${newRole}` });
+    } catch (error) {
+      setNotice({ severity: 'error', text: getApiErrorMessage(error, 'Failed to update role') });
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this user?')) return;
+  const handleDelete = (id: string) => {
+    setUserToDelete(users.find(u => u.id === id) ?? null);
+  };
+
+  const confirmDelete = async () => {
+    if (!userToDelete) return;
+    setDeletingUser(true);
     try {
-      await api.delete(`/users/${id}`);
-      setUsers(users.filter(u => u.id !== id));
-    } catch {
-      alert('Failed to delete user');
+      await api.delete(`/users/${userToDelete.id}`);
+      setUsers((prev) => prev.filter(u => u.id !== userToDelete.id));
+      setNotice({ severity: 'success', text: `Removed ${userToDelete.name}` });
+      setUserToDelete(null);
+    } catch (error) {
+      setNotice({ severity: 'error', text: getApiErrorMessage(error, 'Failed to delete user') });
+    } finally {
+      setDeletingUser(false);
     }
   };
 
@@ -130,8 +146,6 @@ export default function SettingsPage() {
     setTabValue(newValue);
   };
 
-  if (usersLoading) return <Typography>Loading...</Typography>;
-  if (usersError) return <Typography color="error">{usersError}</Typography>;
 
   return (
     <Box sx={{ width: '100%' }}>
@@ -145,8 +159,14 @@ export default function SettingsPage() {
       <TabPanel value={tabValue} index={0}>
         <Box p={isMobile ? 0 : 0}>
           <Typography variant="h5" gutterBottom>Users</Typography>
-          
-          {isMobile ? (
+
+          {usersLoading ? (
+            <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
+              <CircularProgress />
+            </Box>
+          ) : usersError ? (
+            <Alert severity="error">{usersError}</Alert>
+          ) : isMobile ? (
             <Stack spacing={2}>
               {users.map((user) => (
                 <Card key={user.id}>
@@ -165,7 +185,7 @@ export default function SettingsPage() {
                         <MenuItem value={UserRole.GUEST}>Guest</MenuItem>
                         <MenuItem value={UserRole.BANNED}>Banned</MenuItem>
                       </Select>
-                      <IconButton onClick={() => handleDelete(user.id)} color="error">
+                      <IconButton onClick={() => handleDelete(user.id)} color="error" aria-label={`Delete user ${user.name}`}>
                         <DeleteIcon />
                       </IconButton>
                     </Box>
@@ -207,7 +227,7 @@ export default function SettingsPage() {
                       </TableCell>
                       <TableCell>{new Date(user.lastLoginAt).toLocaleString()}</TableCell>
                       <TableCell>
-                        <IconButton onClick={() => handleDelete(user.id)} color="error">
+                        <IconButton onClick={() => handleDelete(user.id)} color="error" aria-label={`Delete user ${user.name}`}>
                           <DeleteIcon />
                         </IconButton>
                       </TableCell>
@@ -275,6 +295,31 @@ export default function SettingsPage() {
           </Stack>
         </Box>
       </TabPanel>
+      <ConfirmDialog
+        open={userToDelete !== null}
+        title="Delete this user?"
+        content={
+          <>
+            <strong>{userToDelete?.name}</strong> ({userToDelete?.email}) will be removed. If they sign in with Google
+            again they come back as Guest, so set their role to Banned instead to keep them out.
+          </>
+        }
+        confirmLabel="Delete user"
+        loading={deletingUser}
+        onClose={() => setUserToDelete(null)}
+        onConfirm={() => void confirmDelete()}
+      />
+
+      <Snackbar
+        open={notice !== null}
+        autoHideDuration={4000}
+        onClose={() => setNotice(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        <Alert severity={notice?.severity ?? 'success'} variant="filled" onClose={() => setNotice(null)} sx={{ width: '100%' }}>
+          {notice?.text}
+        </Alert>
+      </Snackbar>
     </Box>
   );
 }

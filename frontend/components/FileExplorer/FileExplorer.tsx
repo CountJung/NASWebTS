@@ -7,53 +7,111 @@ import Box from '@mui/material/Box';
 import Grid from '@mui/material/Grid';
 import Skeleton from '@mui/material/Skeleton';
 import Alert from '@mui/material/Alert';
+import AlertTitle from '@mui/material/AlertTitle';
 import Snackbar from '@mui/material/Snackbar';
 import Button from '@mui/material/Button';
-import ButtonGroup from '@mui/material/ButtonGroup';
+import IconButton from '@mui/material/IconButton';
+import Tooltip from '@mui/material/Tooltip';
+import Typography from '@mui/material/Typography';
+import Paper from '@mui/material/Paper';
 import LinearProgress from '@mui/material/LinearProgress';
-import CreateNewFolderIcon from '@mui/icons-material/CreateNewFolder';
-import CloudUploadIcon from '@mui/icons-material/CloudUpload';
-import DeleteIcon from '@mui/icons-material/Delete';
-import DownloadIcon from '@mui/icons-material/Download';
-import RestoreFromTrashIcon from '@mui/icons-material/RestoreFromTrash';
-import GridViewIcon from '@mui/icons-material/GridView';
-import ViewListIcon from '@mui/icons-material/ViewList';
+import TextField from '@mui/material/TextField';
+import InputAdornment from '@mui/material/InputAdornment';
+import ToggleButton from '@mui/material/ToggleButton';
+import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
+import Checkbox from '@mui/material/Checkbox';
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
 import TableContainer from '@mui/material/TableContainer';
 import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import TableCell from '@mui/material/TableCell';
-import Paper from '@mui/material/Paper';
+import TableSortLabel from '@mui/material/TableSortLabel';
+import CreateNewFolderIcon from '@mui/icons-material/CreateNewFolder';
+import CloudUploadIcon from '@mui/icons-material/CloudUpload';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import DeleteForeverIcon from '@mui/icons-material/DeleteForever';
+import DownloadIcon from '@mui/icons-material/Download';
+import RestoreFromTrashIcon from '@mui/icons-material/RestoreFromTrash';
+import GridViewIcon from '@mui/icons-material/GridView';
+import ViewListIcon from '@mui/icons-material/ViewList';
+import SearchIcon from '@mui/icons-material/Search';
+import ClearIcon from '@mui/icons-material/Clear';
+import CloseIcon from '@mui/icons-material/Close';
+import RefreshIcon from '@mui/icons-material/Refresh';
+import SelectAllIcon from '@mui/icons-material/SelectAll';
+import FolderOpenIcon from '@mui/icons-material/FolderOpen';
+import AccessTimeIcon from '@mui/icons-material/AccessTime';
+import HomeIcon from '@mui/icons-material/Home';
 import { useDropzone } from 'react-dropzone';
 import api from '@/lib/api';
+import { getApiErrorMessage } from '@/lib/errors';
+import { downloadAsZip, downloadFile } from '@/lib/download';
 import { FileInfo } from '@/types/file';
+import { UserRole } from '@/types/user';
+import { useAuth } from '@/context/AuthContext';
+import { useDragSelect } from '@/hooks/useDragSelect';
+import { ExplorerMode, SortKey, SortState, useExplorerPreferences } from '@/hooks/useExplorerPreferences';
+import { UploadResult, useUploadQueue } from '@/hooks/useUploadQueue';
 import FileGridItem from './FileGridItem';
 import FileListItem from './FileListItem';
 import BreadcrumbsNav from './BreadcrumbsNav';
-import CreateFolderDialog from './CreateFolderDialog';
+import NameDialog from './NameDialog';
 import ConfirmDialog from './ConfirmDialog';
-import { useDragSelect } from '@/hooks/useDragSelect';
+import type { FileItemActions } from './FileActionsMenu';
+import EmptyState from './EmptyState';
+import SortMenuButton from './SortMenuButton';
+import { visuallyHidden } from '@/lib/a11y';
 
 interface FileExplorerProps {
-  mode?: 'files' | 'recent' | 'trash';
+  mode?: ExplorerMode;
 }
 
-function getApiErrorMessage(error: unknown, fallback: string): string {
-  if (
-    typeof error === 'object' &&
-    error !== null &&
-    'response' in error &&
-    typeof (error as { response?: { data?: { message?: unknown } } }).response?.data?.message === 'string'
-  ) {
-    return (error as { response: { data: { message: string } } }).response.data.message;
-  }
+type Notice = { key: number; message: string; severity: 'success' | 'info' | 'warning' | 'error' };
 
-  if (error instanceof Error && error.message) {
-    return error.message;
-  }
+const GRID_ITEM_SIZE = { xs: 6, sm: 4, md: 3, lg: 2 } as const;
+const SORT_LABELS: Record<SortKey, string> = { name: 'Name', updatedAt: 'Date modified', size: 'Size' };
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
-  return fallback;
+const MODE_HEADERS: Record<Exclude<ExplorerMode, 'files'>, { title: string; description: string; icon: React.ReactNode }> = {
+  recent: {
+    title: 'Recent files',
+    description: 'The 20 most recently modified files across your storage.',
+    icon: <AccessTimeIcon />,
+  },
+  trash: {
+    title: 'Trash',
+    description: 'Deleted items stay here until you restore them or delete them permanently.',
+    icon: <DeleteOutlineIcon />,
+  },
+};
+
+function joinPath(dir: string, name: string): string {
+  return dir === '/' ? `/${name}` : `${dir}/${name}`;
+}
+
+function parentFolderLabel(relativePath: string | undefined): string | undefined {
+  if (!relativePath) return undefined;
+  const parts = relativePath.split('/').filter(Boolean);
+  parts.pop();
+  return parts.length === 0 ? 'in Home' : `in /${parts.join('/')}`;
+}
+
+function sortFiles(files: FileInfo[], sort: SortState): FileInfo[] {
+  const factor = sort.direction === 'asc' ? 1 : -1;
+  return [...files].sort((a, b) => {
+    // Folders always come first, like in desktop file managers.
+    if (a.type !== b.type) return a.type === 'directory' ? -1 : 1;
+    let result = 0;
+    if (sort.key === 'size') result = a.size - b.size;
+    else if (sort.key === 'updatedAt') result = new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime();
+    if (result === 0) result = collator.compare(a.name, b.name);
+    return result * factor;
+  });
+}
+
+function pluralize(count: number, word: string): string {
+  return `${count} ${word}${count === 1 ? '' : 's'}`;
 }
 
 export default function FileExplorer({ mode = 'files' }: FileExplorerProps) {
@@ -61,394 +119,551 @@ export default function FileExplorer({ mode = 'files' }: FileExplorerProps) {
   const searchParams = useSearchParams();
   const currentPath = searchParams.get('path') || '/';
   const queryClient = useQueryClient();
-  
-  const [viewMode, setViewMode] = React.useState<'grid' | 'list'>('grid');
-  const [selectedFiles, setSelectedFiles] = React.useState<Set<string>>(new Set());
-  const [errorOpen, setErrorOpen] = React.useState(false);
-  const [errorMessage, setErrorMessage] = React.useState('');
-  const [createFolderOpen, setCreateFolderOpen] = React.useState(false);
-  const [deleteConfirmOpen, setDeleteConfirmOpen] = React.useState(false);
-  const [fileToDelete, setFileToDelete] = React.useState<FileInfo | null>(null);
-  const [uploadProgress, setUploadProgress] = React.useState<number | null>(null);
-  const [renameDialogOpen, setRenameDialogOpen] = React.useState(false);
-  const [fileToRename, setFileToRename] = React.useState<FileInfo | null>(null);
-  const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const { user } = useAuth();
+  const canWrite = user?.role === UserRole.ADMIN || user?.role === UserRole.USER;
 
-  const containerRef = React.useRef<HTMLDivElement>(null);
-  const [dragStartSelection, setDragStartSelection] = React.useState<Set<string>>(new Set());
-  const [isDragAdding, setIsDragAdding] = React.useState(false);
+  const { viewMode, setViewMode, sort, setSort } = useExplorerPreferences(mode);
+  const [search, setSearch] = React.useState('');
 
-  const { isSelecting, selectionBox, handleMouseDown: handleDragMouseDown } = useDragSelect(containerRef, {
-    onSelectionChange: (dragSelection) => {
-      if (isDragAdding) {
-        setSelectedFiles(new Set([...dragStartSelection, ...dragSelection]));
-      } else {
-        setSelectedFiles(dragSelection);
-      }
-    },
-    onDragStart: (e) => {
-      if (e.ctrlKey || e.metaKey) {
-        setIsDragAdding(true);
-        setDragStartSelection(selectedFiles);
-      } else {
-        setIsDragAdding(false);
-        setDragStartSelection(new Set());
-        setSelectedFiles(new Set());
-      }
-    },
-    itemSelector: '.selectable-item'
+  // Selection is scoped to the folder/view it was made in, so navigating away clears it without an effect.
+  const scope = `${mode}:${currentPath}`;
+  const [selection, setSelection] = React.useState<{ scope: string; ids: Set<string>; anchorId: string | null }>({
+    scope,
+    ids: new Set(),
+    anchorId: null,
   });
+  const selectedIds = React.useMemo(
+    () => (selection.scope === scope ? selection.ids : new Set<string>()),
+    [selection, scope],
+  );
 
-  const { data: files, isLoading, error } = useQuery<FileInfo[]>({
-    queryKey: ['files', mode, currentPath],
+  const [notice, setNotice] = React.useState<Notice | null>(null);
+  const notify = React.useCallback((message: string, severity: Notice['severity'] = 'success') => {
+    setNotice({ key: Date.now(), message, severity });
+  }, []);
+
+  const [createFolderOpen, setCreateFolderOpen] = React.useState(false);
+  const [renameTarget, setRenameTarget] = React.useState<FileInfo | null>(null);
+  const [deleteTargets, setDeleteTargets] = React.useState<FileInfo[] | null>(null);
+  const [isDownloading, setIsDownloading] = React.useState(false);
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const containerRef = React.useRef<HTMLDivElement>(null);
+
+  const queryKey = React.useMemo(
+    () => (mode === 'files' ? ['files', mode, currentPath] : ['files', mode]),
+    [mode, currentPath],
+  );
+
+  const { data: files, isLoading, isFetching, error, refetch } = useQuery<FileInfo[]>({
+    queryKey,
     queryFn: async () => {
-      if (mode === 'recent') {
-        const res = await api.get('/files/recent');
-        return res.data;
-      } else if (mode === 'trash') {
-        const res = await api.get('/files/trash');
-        return res.data;
-      } else {
-        const res = await api.get('/files', { params: { path: currentPath } });
-        return res.data;
-      }
+      if (mode === 'recent') return (await api.get('/files/recent')).data;
+      if (mode === 'trash') return (await api.get('/files/trash')).data;
+      return (await api.get('/files', { params: { path: currentPath } })).data;
     },
     retry: false,
   });
 
-  // Clear selection when path changes
-  React.useEffect(() => {
-    setSelectedFiles(new Set());
-  }, [currentPath, mode]);
+  const getItemId = React.useCallback((file: FileInfo) => file.path ?? file.name, []);
+
+  /** API path for an item, or null when the view doesn't know where it lives. */
+  const getItemPath = React.useCallback(
+    (file: FileInfo): string | null => {
+      if (mode === 'trash') return `/.trash/${file.name}`;
+      if (mode === 'recent') return file.path ? `/${file.path}` : null;
+      return joinPath(currentPath, file.name);
+    },
+    [mode, currentPath],
+  );
+
+  const visibleFiles = React.useMemo(() => {
+    const query = search.trim().toLowerCase();
+    const filtered = query ? (files ?? []).filter((f) => f.name.toLowerCase().includes(query)) : files ?? [];
+    return sortFiles(filtered, sort);
+  }, [files, search, sort]);
+
+  const selectedFiles = React.useMemo(
+    () => visibleFiles.filter((f) => selectedIds.has(getItemId(f))),
+    [visibleFiles, selectedIds, getItemId],
+  );
+
+  const setSelectedIds = React.useCallback(
+    (ids: Set<string>, anchorId: string | null = null) => setSelection({ scope, ids, anchorId }),
+    [scope],
+  );
+  const clearSelection = React.useCallback(() => setSelectedIds(new Set()), [setSelectedIds]);
+  const selectAll = React.useCallback(
+    () => setSelectedIds(new Set(visibleFiles.map(getItemId))),
+    [setSelectedIds, visibleFiles, getItemId],
+  );
+
+  // ---------- Drag (rubber-band) selection ----------
+  const dragBaseRef = React.useRef<Set<string> | null>(null);
+  const { isSelecting, selectionBox, handleMouseDown: handleDragMouseDown } = useDragSelect(containerRef, {
+    onSelectionChange: (dragSelection) => {
+      const base = dragBaseRef.current;
+      setSelectedIds(base ? new Set([...base, ...dragSelection]) : dragSelection);
+    },
+    onDragStart: (e) => {
+      if (e.ctrlKey || e.metaKey) {
+        dragBaseRef.current = selectedIds;
+      } else {
+        dragBaseRef.current = null;
+        clearSelection();
+      }
+    },
+    itemSelector: '.selectable-item',
+  });
+
+  // ---------- Mutations ----------
+  const invalidateFiles = React.useCallback(
+    () => queryClient.invalidateQueries({ queryKey: ['files'] }),
+    [queryClient],
+  );
 
   const createFolderMutation = useMutation({
-    mutationFn: async (name: string) => {
-      await api.post('/files/mkdir', { path: currentPath, name });
+    mutationFn: (name: string) => api.post('/files/mkdir', { path: currentPath, name }),
+    onSuccess: (_data, name) => {
+      setCreateFolderOpen(false);
+      notify(`Created folder "${name}"`);
+      void invalidateFiles();
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['files', mode, currentPath] });
-    },
-    onError: (error: unknown) => {
-      setErrorMessage(getApiErrorMessage(error, 'Failed to create folder'));
-      setErrorOpen(true);
-    },
+    onError: (err) => notify(getApiErrorMessage(err, 'Failed to create folder'), 'error'),
   });
 
-  const deleteFileMutation = useMutation({
-    mutationFn: async (file: FileInfo) => {
-      let filePath;
-      if (mode === 'trash') {
-        filePath = `/.trash/${file.name}`;
-      } else if (mode === 'recent') {
-         throw new Error("Cannot delete from Recent view yet");
-      } else {
-        filePath = currentPath === '/' ? `/${file.name}` : `${currentPath}/${file.name}`;
-      }
-      await api.delete('/files', { params: { path: filePath } });
+  const renameMutation = useMutation({
+    mutationFn: ({ file, newName }: { file: FileInfo; newName: string }) =>
+      api.patch('/files/rename', { path: joinPath(currentPath, file.name), newName }),
+    onSuccess: (_data, { newName }) => {
+      setRenameTarget(null);
+      notify(`Renamed to "${newName}"`);
+      void invalidateFiles();
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['files', mode, currentPath] });
-      setDeleteConfirmOpen(false);
-      setFileToDelete(null);
-      // Remove from selection if it was selected
-      setSelectedFiles(prev => {
-        const next = new Set(prev);
-        // We don't know the name here easily if we just passed file object to mutation
-        // But we can invalidate queries which refreshes the list.
-        // Ideally we should remove deleted files from selection.
-        return next;
-      });
-    },
-    onError: (error: unknown) => {
-      setErrorMessage(getApiErrorMessage(error, 'Failed to delete file'));
-      setErrorOpen(true);
-    },
+    onError: (err) => notify(getApiErrorMessage(err, 'Failed to rename'), 'error'),
   });
 
-  const deleteMultipleFilesMutation = useMutation({
-    mutationFn: async (filesToDelete: FileInfo[]) => {
-      // Execute sequentially or parallel
-      for (const file of filesToDelete) {
-        let filePath;
-        if (mode === 'trash') {
-          filePath = `/.trash/${file.name}`;
-        } else {
-          filePath = currentPath === '/' ? `/${file.name}` : `${currentPath}/${file.name}`;
+  const deleteMutation = useMutation({
+    mutationFn: async (targets: FileInfo[]) => {
+      const failed: string[] = [];
+      for (const file of targets) {
+        const path = getItemPath(file);
+        try {
+          if (!path) throw new Error('Unknown location');
+          await api.delete('/files', { params: { path } });
+        } catch {
+          failed.push(file.name);
         }
-        await api.delete('/files', { params: { path: filePath } });
+      }
+      return { total: targets.length, failed };
+    },
+    onSuccess: ({ total, failed }) => {
+      setDeleteTargets(null);
+      clearSelection();
+      void invalidateFiles();
+      const done = total - failed.length;
+      const verb = mode === 'trash' ? 'Deleted' : 'Moved';
+      const suffix = mode === 'trash' ? ' permanently' : ' to Trash';
+      if (failed.length === 0) notify(`${verb} ${pluralize(done, 'item')}${suffix}`);
+      else notify(`${verb} ${done} of ${total}. Could not delete: ${failed.join(', ')}`, 'warning');
+    },
+  });
+
+  const restoreMutation = useMutation({
+    mutationFn: async (targets: FileInfo[]) => {
+      if (targets.length === 1) await api.post('/files/restore', { fileName: targets[0].name });
+      else await api.post('/files/restore-multiple', { fileNames: targets.map((f) => f.name) });
+      return targets.length;
+    },
+    onSuccess: (count) => {
+      clearSelection();
+      notify(`Restored ${pluralize(count, 'item')} to the original folder`);
+      void invalidateFiles();
+    },
+    onError: (err) => {
+      void invalidateFiles();
+      notify(getApiErrorMessage(err, 'Failed to restore'), 'error');
+    },
+  });
+  const restoreFiles = restoreMutation.mutate;
+
+  const handleUploadFinished = React.useCallback(
+    (result: UploadResult) => {
+      void invalidateFiles();
+      if (result.failed.length === 0) {
+        notify(`Uploaded ${pluralize(result.uploaded, 'file')}`);
+      } else {
+        const first = result.failed[0];
+        const more = result.failed.length > 1 ? ` and ${result.failed.length - 1} more` : '';
+        notify(
+          `Uploaded ${result.uploaded}, failed ${result.failed.length}: ${first.name} (${first.reason})${more}`,
+          result.uploaded > 0 ? 'warning' : 'error',
+        );
       }
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['files', mode, currentPath] });
-      setSelectedFiles(new Set());
-    },
-    onError: (error: unknown) => {
-      setErrorMessage(getApiErrorMessage(error, 'Failed to delete some files'));
-      setErrorOpen(true);
-    }
-  });
+    [invalidateFiles, notify],
+  );
+  const upload = useUploadQueue(handleUploadFinished);
 
-  const renameFileMutation = useMutation({
-    mutationFn: async ({ file, newName }: { file: FileInfo; newName: string }) => {
-      const filePath = currentPath === '/' ? `/${file.name}` : `${currentPath}/${file.name}`;
-      await api.patch('/files/rename', { path: filePath, newName });
+  // ---------- Actions ----------
+  const navigate = React.useCallback(
+    (path: string) => {
+      router.push(path === '/' ? '/' : `/?path=${encodeURIComponent(path)}`);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['files', mode, currentPath] });
-      setRenameDialogOpen(false);
-      setFileToRename(null);
-    },
-    onError: (error: unknown) => {
-      setErrorMessage(getApiErrorMessage(error, 'Failed to rename file'));
-      setErrorOpen(true);
-    },
-  });
+    [router],
+  );
 
-  const restoreFileMutation = useMutation({
-    mutationFn: async (file: FileInfo) => {
-      await api.post('/files/restore', { fileName: file.name });
+  const download = React.useCallback(
+    async (targets: FileInfo[]) => {
+      const paths = targets.map(getItemPath).filter((p): p is string => Boolean(p));
+      if (paths.length === 0) {
+        notify('This item cannot be downloaded from here.', 'error');
+        return;
+      }
+      setIsDownloading(true);
+      try {
+        if (targets.length === 1 && targets[0].type === 'file') {
+          await downloadFile(paths[0], targets[0].name);
+        } else {
+          notify('Preparing ZIP file…', 'info');
+          await downloadAsZip(paths);
+        }
+      } catch (err) {
+        notify(getApiErrorMessage(err, 'Download failed'), 'error');
+      } finally {
+        setIsDownloading(false);
+      }
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['files', mode, currentPath] });
-    },
-    onError: (error: unknown) => {
-      setErrorMessage(getApiErrorMessage(error, 'Failed to restore file'));
-      setErrorOpen(true);
-    },
-  });
+    [getItemPath, notify],
+  );
 
-  const restoreMultipleFilesMutation = useMutation({
-    mutationFn: async (filesToRestore: FileInfo[]) => {
-      const fileNames = filesToRestore.map(f => f.name);
-      await api.post('/files/restore-multiple', { fileNames });
+  const openItem = React.useCallback(
+    (file: FileInfo) => {
+      if (file.type === 'directory') {
+        if (mode === 'files') navigate(joinPath(currentPath, file.name));
+        else if (mode === 'trash') notify('Restore this folder to open it.', 'info');
+        return;
+      }
+      void download([file]);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['files', mode, currentPath] });
-      setSelectedFiles(new Set());
-    },
-    onError: (error: unknown) => {
-      setErrorMessage(getApiErrorMessage(error, 'Failed to restore some files'));
-      setErrorOpen(true);
-    }
-  });
+    [mode, currentPath, navigate, notify, download],
+  );
 
-  const uploadFileMutation = useMutation({
-    mutationFn: async (file: File) => {
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('path', currentPath);
-      
-      await api.post('/files/upload', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-        onUploadProgress: (progressEvent) => {
-          if (progressEvent.total) {
-            const percentCompleted = Math.round((progressEvent.loaded * 100) / progressEvent.total);
-            setUploadProgress(percentCompleted);
+  const handleSelect = React.useCallback(
+    (file: FileInfo, how: 'single' | 'toggle' | 'range') => {
+      const id = getItemId(file);
+      setSelection((prev) => {
+        const current = prev.scope === scope ? prev : { scope, ids: new Set<string>(), anchorId: null };
+        if (how === 'range' && current.anchorId) {
+          const ids = visibleFiles.map(getItemId);
+          const from = ids.indexOf(current.anchorId);
+          const to = ids.indexOf(id);
+          if (from !== -1 && to !== -1) {
+            const [start, end] = from < to ? [from, to] : [to, from];
+            return { scope, ids: new Set(ids.slice(start, end + 1)), anchorId: current.anchorId };
           }
-        },
+        }
+        if (how === 'toggle' || how === 'range') {
+          const ids = new Set(current.ids);
+          if (ids.has(id)) ids.delete(id);
+          else ids.add(id);
+          return { scope, ids, anchorId: id };
+        }
+        return { scope, ids: new Set([id]), anchorId: id };
       });
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['files', mode, currentPath] });
-      setUploadProgress(null);
-    },
-    onError: (error: unknown) => {
-      setUploadProgress(null);
-      setErrorMessage(getApiErrorMessage(error, 'Failed to upload file'));
-      setErrorOpen(true);
-    },
-  });
+    [getItemId, scope, visibleFiles],
+  );
 
-  const onDrop = React.useCallback((acceptedFiles: File[]) => {
-    if (mode !== 'files') return;
-    acceptedFiles.forEach((file) => {
-      uploadFileMutation.mutate(file);
-    });
-  }, [uploadFileMutation, mode]);
+  const itemActions = React.useMemo<FileItemActions>(() => {
+    const actions: FileItemActions = {
+      onSelect: handleSelect,
+      onOpen: openItem,
+      onDownload: (file) => void download([file]),
+    };
+    if (mode === 'files' && canWrite) {
+      actions.onRename = setRenameTarget;
+      actions.onDelete = (file) => setDeleteTargets([file]);
+      actions.deleteKind = 'trash';
+    }
+    if (mode === 'trash' && canWrite) {
+      actions.onRestore = (file) => restoreFiles([file]);
+      actions.onDelete = (file) => setDeleteTargets([file]);
+      actions.deleteKind = 'permanent';
+    }
+    if (mode === 'recent') {
+      actions.onShowInFolder = (file) => {
+        if (!file.path) return;
+        const parts = file.path.split('/').filter(Boolean);
+        parts.pop();
+        navigate(parts.length ? `/${parts.join('/')}` : '/');
+      };
+    }
+    return actions;
+  }, [handleSelect, openItem, download, mode, canWrite, navigate, restoreFiles]);
 
-  const { getRootProps, getInputProps, isDragActive } = useDropzone({ 
+  // ---------- Upload / drop ----------
+  const canUpload = mode === 'files' && canWrite;
+  const enqueueUpload = upload.enqueue;
+  const onDrop = React.useCallback(
+    (accepted: File[]) => {
+      if (canUpload) enqueueUpload(accepted, currentPath);
+    },
+    [canUpload, enqueueUpload, currentPath],
+  );
+
+  const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
     noClick: true,
     noKeyboard: true,
-    disabled: mode !== 'files'
+    disabled: !canUpload,
   });
-
-  React.useEffect(() => {
-    if (error) {
-      setErrorMessage(error instanceof Error ? error.message : 'Unknown error');
-      setErrorOpen(true);
-    }
-  }, [error]);
-
-  const handleNavigate = (path: string) => {
-    if (mode !== 'files') return; // Disable navigation in Recent/Trash for now
-    router.push(`/?path=${encodeURIComponent(path)}`);
-  };
-
-  const handleFileSelect = (file: FileInfo, multi: boolean) => {
-    setSelectedFiles(prev => {
-      const newSet = new Set(multi ? prev : []);
-      if (newSet.has(file.name)) {
-        newSet.delete(file.name);
-      } else {
-        newSet.add(file.name);
-      }
-      return newSet;
-    });
-  };
-
-  const handleFileOpen = async (file: FileInfo) => {
-    if (file.type === 'directory') {
-      if (mode === 'files') {
-        const newPath = currentPath === '/' ? `/${file.name}` : `${currentPath}/${file.name}`;
-        handleNavigate(newPath);
-      }
-    } else {
-      let filePath = '';
-      if (mode === 'files') {
-        filePath = currentPath === '/' ? `/${file.name}` : `${currentPath}/${file.name}`;
-      } else if (mode === 'trash') {
-        filePath = `/.trash/${file.name}`;
-      } else {
-        setErrorMessage("Cannot open file from Recent view (path missing)");
-        setErrorOpen(true);
-        return;
-      }
-      window.open(`http://localhost:4000/api/files/download?path=${encodeURIComponent(filePath)}`, '_blank');
-    }
-  };
-
-  const handleDeleteClick = (file: FileInfo) => {
-    if (mode === 'recent') return; 
-    setFileToDelete(file);
-    setDeleteConfirmOpen(true);
-  };
-
-  const handleDownloadSelected = async () => {
-    if (selectedFiles.size === 0) return;
-
-    const filesToDownload = files?.filter(f => selectedFiles.has(f.name)) || [];
-    if (filesToDownload.length === 0) return;
-
-    // If single file and it's not a directory, download directly
-    if (filesToDownload.length === 1 && filesToDownload[0].type === 'file') {
-      handleFileOpen(filesToDownload[0]);
-      return;
-    }
-
-    // Otherwise (multiple files or single directory), download as zip
-    const paths = filesToDownload.map(f => {
-      if (mode === 'trash') {
-        return `/.trash/${f.name}`;
-      }
-      return currentPath === '/' ? `/${f.name}` : `${currentPath}/${f.name}`;
-    });
-
-    console.log('Requesting download for paths:', paths);
-
-    try {
-      const response = await api.post('/files/download-multiple', { paths }, {
-        responseType: 'blob'
-      });
-      
-      const url = window.URL.createObjectURL(new Blob([response.data]));
-      const link = document.createElement('a');
-      link.href = url;
-      
-      const contentDisposition = response.headers['content-disposition'];
-      let fileName = `download_${new Date().getTime()}.zip`;
-      if (contentDisposition) {
-        const fileNameMatch = contentDisposition.match(/filename="?(.+)"?/);
-        if (fileNameMatch && fileNameMatch.length === 2)
-          fileName = fileNameMatch[1];
-      }
-      
-      link.setAttribute('download', fileName);
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-    } catch (error) {
-      console.error('Download failed:', error);
-      setErrorMessage('Failed to download files');
-      setErrorOpen(true);
-    }
-  };
-
-  const handleDeleteSelected = () => {
-    if (mode === 'recent') return;
-    if (selectedFiles.size === 0) return;
-    
-    // We need to find FileInfo objects for selected names
-    const filesToDelete = files?.filter(f => selectedFiles.has(f.name)) || [];
-    if (filesToDelete.length === 0) return;
-
-    if (confirm(`Are you sure you want to delete ${filesToDelete.length} items?`)) {
-      deleteMultipleFilesMutation.mutate(filesToDelete);
-    }
-  };
-
-  const handleRenameClick = (file: FileInfo) => {
-    if (mode !== 'files') return; 
-    setFileToRename(file);
-    setRenameDialogOpen(true);
-  };
-
-  const handleRestoreSelected = () => {
-    if (mode !== 'trash') return;
-    if (selectedFiles.size === 0) return;
-
-    const filesToRestore = files?.filter(f => selectedFiles.has(f.name)) || [];
-    if (filesToRestore.length === 0) return;
-
-    if (confirm(`Are you sure you want to restore ${filesToRestore.length} items?`)) {
-      restoreMultipleFilesMutation.mutate(filesToRestore);
-    }
-  };
-
-  const handleRestoreClick = (file: FileInfo) => {
-    if (mode !== 'trash') return;
-    restoreFileMutation.mutate(file);
-  };
-
-  const handleCloseError = () => {
-    setErrorOpen(false);
-  };
-
-  const handleUploadClick = () => {
-    fileInputRef.current?.click();
-  };
 
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
-      Array.from(e.target.files).forEach(file => {
-        uploadFileMutation.mutate(file);
-      });
+      enqueueUpload(Array.from(e.target.files), currentPath);
     }
-    // Reset input
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
+    e.target.value = '';
   };
 
-  const rootProps = getRootProps({
-    onMouseDown: handleDragMouseDown
-  });
+  // ---------- Keyboard shortcuts ----------
+  const dialogOpen = createFolderOpen || renameTarget !== null || deleteTargets !== null;
+  React.useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if (dialogOpen) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('input, textarea, [contenteditable="true"], [role="menu"], [role="dialog"]')) return;
+
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') {
+        event.preventDefault();
+        selectAll();
+      } else if (event.key === 'Escape' && selectedIds.size > 0) {
+        clearSelection();
+      } else if ((event.key === 'Delete' || event.key === 'Backspace') && selectedFiles.length > 0 && itemActions.onDelete) {
+        event.preventDefault();
+        setDeleteTargets(selectedFiles);
+      } else if (event.key === 'F2' && selectedFiles.length === 1 && itemActions.onRename) {
+        event.preventDefault();
+        setRenameTarget(selectedFiles[0]);
+      }
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [dialogOpen, selectAll, clearSelection, selectedIds, selectedFiles, itemActions]);
+
+  // ---------- Render helpers ----------
+  const rootProps = getRootProps({ onMouseDown: handleDragMouseDown });
+  const existingNames = React.useMemo(() => (files ?? []).map((f) => f.name), [files]);
+  const selectionCount = selectedFiles.length;
+  const allVisibleSelected = visibleFiles.length > 0 && selectionCount === visibleFiles.length;
+  const isNotFound =
+    mode === 'files' &&
+    typeof error === 'object' &&
+    error !== null &&
+    (error as { response?: { status?: number } }).response?.status === 404;
+
+  const toggleSortFromHeader = (key: SortKey) => {
+    setSort({ key, direction: sort.key === key && sort.direction === 'asc' ? 'desc' : 'asc' });
+  };
+
+  const header =
+    mode === 'files' ? (
+      <BreadcrumbsNav currentPath={currentPath} onNavigate={navigate} />
+    ) : (
+      <Box>
+        <Typography variant="h6" component="h1" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          {MODE_HEADERS[mode].icon}
+          {MODE_HEADERS[mode].title}
+        </Typography>
+        <Typography variant="body2" color="text.secondary">
+          {MODE_HEADERS[mode].description}
+        </Typography>
+      </Box>
+    );
+
+  const renderEmptyState = () => {
+    if (search.trim()) {
+      return (
+        <EmptyState
+          icon={<SearchIcon sx={{ fontSize: 48 }} />}
+          title={`No items match "${search.trim()}"`}
+          action={<Button onClick={() => setSearch('')}>Clear filter</Button>}
+        />
+      );
+    }
+    if (mode === 'trash') {
+      return (
+        <EmptyState
+          icon={<DeleteOutlineIcon sx={{ fontSize: 48 }} />}
+          title="Trash is empty"
+          description="Items you delete from Files will appear here."
+        />
+      );
+    }
+    if (mode === 'recent') {
+      return (
+        <EmptyState
+          icon={<AccessTimeIcon sx={{ fontSize: 48 }} />}
+          title="No recent files yet"
+          description="Files you upload or change will show up here."
+        />
+      );
+    }
+    return (
+      <EmptyState
+        icon={<FolderOpenIcon sx={{ fontSize: 48 }} />}
+        title="This folder is empty"
+        description={canUpload ? 'Drag files here, or use the buttons below.' : undefined}
+        action={
+          canUpload && (
+            <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: 'center' }}>
+              <Button variant="contained" startIcon={<CloudUploadIcon />} onClick={() => fileInputRef.current?.click()}>
+                Upload files
+              </Button>
+              <Button variant="outlined" startIcon={<CreateNewFolderIcon />} onClick={() => setCreateFolderOpen(true)}>
+                New folder
+              </Button>
+            </Box>
+          )
+        }
+      />
+    );
+  };
+
+  const renderContent = () => {
+    if (isLoading) {
+      return viewMode === 'grid' ? (
+        <Grid container spacing={2}>
+          {Array.from({ length: 12 }, (_, i) => (
+            <Grid size={GRID_ITEM_SIZE} key={i}>
+              <Skeleton variant="rounded" height={150} />
+            </Grid>
+          ))}
+        </Grid>
+      ) : (
+        <Paper variant="outlined">
+          {Array.from({ length: 8 }, (_, i) => (
+            <Box key={i} sx={{ display: 'flex', alignItems: 'center', gap: 2, px: 2, py: 1.25 }}>
+              <Skeleton variant="circular" width={24} height={24} />
+              <Skeleton width="40%" />
+              <Box sx={{ flexGrow: 1 }} />
+              <Skeleton width={80} />
+            </Box>
+          ))}
+        </Paper>
+      );
+    }
+
+    if (error) {
+      return (
+        <Alert
+          severity="error"
+          variant="outlined"
+          action={
+            <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+              {isNotFound && currentPath !== '/' && (
+                <Button color="inherit" size="small" startIcon={<HomeIcon />} onClick={() => navigate('/')}>
+                  Home
+                </Button>
+              )}
+              <Button color="inherit" size="small" startIcon={<RefreshIcon />} onClick={() => void refetch()}>
+                Retry
+              </Button>
+            </Box>
+          }
+        >
+          <AlertTitle>{isNotFound ? 'Folder not found' : 'Could not load this view'}</AlertTitle>
+          {getApiErrorMessage(error, 'Unknown error')}
+        </Alert>
+      );
+    }
+
+    if (visibleFiles.length === 0) return renderEmptyState();
+
+    if (viewMode === 'grid') {
+      return (
+        <Grid container spacing={2} role="listbox" aria-multiselectable="true" aria-label="Files">
+          {visibleFiles.map((file) => {
+            const id = getItemId(file);
+            return (
+              <Grid size={GRID_ITEM_SIZE} key={id}>
+                <FileGridItem
+                  file={file}
+                  itemId={id}
+                  selected={selectedIds.has(id)}
+                  actions={itemActions}
+                  subtitle={mode === 'recent' ? parentFolderLabel(file.path) : undefined}
+                />
+              </Grid>
+            );
+          })}
+        </Grid>
+      );
+    }
+
+    return (
+      <TableContainer component={Paper} variant="outlined">
+        <Table size="small" aria-label="Files">
+          <TableHead>
+            <TableRow>
+              <TableCell padding="checkbox">
+                <Checkbox
+                  indeterminate={selectionCount > 0 && !allVisibleSelected}
+                  checked={allVisibleSelected}
+                  onChange={() => (allVisibleSelected ? clearSelection() : selectAll())}
+                  slotProps={{ input: { 'aria-label': 'Select all' } }}
+                />
+              </TableCell>
+              {(['name', 'size', 'updatedAt'] as SortKey[]).map((key) => (
+                <TableCell
+                  key={key}
+                  align={key === 'name' ? 'left' : 'right'}
+                  sortDirection={sort.key === key ? sort.direction : false}
+                  sx={key === 'name' ? undefined : { display: { xs: 'none', sm: 'table-cell' }, whiteSpace: 'nowrap' }}
+                >
+                  <TableSortLabel
+                    active={sort.key === key}
+                    direction={sort.key === key ? sort.direction : 'asc'}
+                    onClick={() => toggleSortFromHeader(key)}
+                  >
+                    {SORT_LABELS[key]}
+                  </TableSortLabel>
+                </TableCell>
+              ))}
+              <TableCell align="right" width={48}>
+                <Box component="span" sx={visuallyHidden}>
+                  Actions
+                </Box>
+              </TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {visibleFiles.map((file) => {
+              const id = getItemId(file);
+              return (
+                <FileListItem
+                  key={id}
+                  file={file}
+                  itemId={id}
+                  selected={selectedIds.has(id)}
+                  actions={itemActions}
+                  subtitle={mode === 'recent' ? parentFolderLabel(file.path) : undefined}
+                />
+              );
+            })}
+          </TableBody>
+        </Table>
+      </TableContainer>
+    );
+  };
+
+  const deletePermanent = mode === 'trash';
+  const deleteCount = deleteTargets?.length ?? 0;
 
   return (
-    <Box 
-      {...rootProps}
-      ref={containerRef}
-      sx={{ minHeight: 'calc(100vh - 100px)', position: 'relative' }}
-    >
+    <Box {...rootProps} ref={containerRef} sx={{ minHeight: 'calc(100vh - 140px)', position: 'relative', outline: 'none' }}>
       <input {...getInputProps()} />
-      <input 
-        type="file" 
-        multiple 
-        ref={fileInputRef} 
-        style={{ display: 'none' }} 
-        onChange={handleFileInputChange} 
-      />
-      
+      <input type="file" multiple ref={fileInputRef} hidden onChange={handleFileInputChange} />
+
       {isSelecting && selectionBox && (
         <Box
           sx={{
@@ -457,222 +672,261 @@ export default function FileExplorer({ mode = 'files' }: FileExplorerProps) {
             top: selectionBox.top,
             width: selectionBox.width,
             height: selectionBox.height,
-            border: '1px solid rgba(25, 118, 210, 0.5)',
-            backgroundColor: 'rgba(25, 118, 210, 0.1)',
+            border: '1px solid',
+            borderColor: 'primary.main',
+            bgcolor: 'primary.main',
+            opacity: 0.12,
             pointerEvents: 'none',
             zIndex: 9999,
           }}
         />
       )}
 
-      {isDragActive && mode === 'files' && (
+      {isDragActive && (
         <Box
           sx={{
             position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            bgcolor: 'rgba(25, 118, 210, 0.1)',
+            inset: 0,
+            bgcolor: 'background.paper',
+            opacity: 0.94,
             zIndex: 10,
-            border: '2px dashed #1976d2',
+            border: '2px dashed',
+            borderColor: 'primary.main',
             borderRadius: 2,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
           }}
         >
-          <Box sx={{ textAlign: 'center', color: 'primary.main' }}>
-            <CloudUploadIcon sx={{ fontSize: 60, mb: 1 }} />
-            <Box sx={{ typography: 'h5' }}>Drop files here to upload</Box>
+          <Box sx={{ textAlign: 'center', color: 'primary.main', px: 2 }}>
+            <CloudUploadIcon sx={{ fontSize: 64, mb: 1 }} />
+            <Typography variant="h6">Drop files to upload</Typography>
+            <Typography variant="body2" color="text.secondary">
+              They will be saved to {currentPath === '/' ? 'Home' : currentPath}
+            </Typography>
           </Box>
         </Box>
       )}
 
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, flexWrap: 'wrap', gap: 2 }}>
-        <Box sx={{ flexGrow: 1 }}>
-          {mode === 'files' ? (
-            <BreadcrumbsNav currentPath={currentPath} onNavigate={handleNavigate} />
-          ) : (
-            <Box sx={{ typography: 'h6', textTransform: 'capitalize' }}>{mode}</Box>
-          )}
-        </Box>
-        
-        <Box sx={{ display: 'flex', gap: 1 }}>
-          {selectedFiles.size > 0 && mode !== 'recent' && (
-            <>
-              {mode === 'trash' && (
-                <Button
-                  variant="outlined"
-                  startIcon={<RestoreFromTrashIcon />}
-                  onClick={handleRestoreSelected}
-                  color="inherit"
-                  sx={{ borderColor: 'text.primary' }}
-                >
-                  Restore ({selectedFiles.size})
-                </Button>
-              )}
-              <Button
-                variant="outlined"
-                startIcon={<DownloadIcon />}
-                onClick={handleDownloadSelected}
-                color="inherit"
-                sx={{ borderColor: 'text.primary' }}
-              >
-                Download ({selectedFiles.size})
-              </Button>
-              <Button
-                variant="outlined"
-                color="error"
-                startIcon={<DeleteIcon />}
-                onClick={handleDeleteSelected}
-              >
-                Delete ({selectedFiles.size})
-              </Button>
-            </>
-          )}
-
-          <ButtonGroup variant="outlined" aria-label="view mode">
-            <Button 
-              color="primary"
-              variant={viewMode === 'grid' ? 'contained' : 'outlined'}
-              onClick={() => setViewMode('grid')}
-            >
-              <GridViewIcon />
+      {/* Header: location + primary actions */}
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2, flexWrap: 'wrap' }}>
+        <Box sx={{ flexGrow: 1, minWidth: 0 }}>{header}</Box>
+        {canUpload && (
+          <Box sx={{ display: 'flex', gap: 1 }}>
+            <Button variant="outlined" startIcon={<CreateNewFolderIcon />} onClick={() => setCreateFolderOpen(true)}>
+              New folder
             </Button>
-            <Button 
-              color="primary"
-              variant={viewMode === 'list' ? 'contained' : 'outlined'}
-              onClick={() => setViewMode('list')}
-            >
-              <ViewListIcon />
+            <Button variant="contained" startIcon={<CloudUploadIcon />} onClick={() => fileInputRef.current?.click()}>
+              Upload
             </Button>
-          </ButtonGroup>
-
-          {mode === 'files' && (
-            <>
-              <Button 
-                variant="outlined" 
-                startIcon={<CloudUploadIcon />}
-                onClick={handleUploadClick}
-                color="primary"
-                sx={{ borderColor: 'text.primary' }}
-              >
-                Upload
-              </Button>
-              <Button 
-                variant="contained" 
-                color="primary"
-                startIcon={<CreateNewFolderIcon />}
-                onClick={() => setCreateFolderOpen(true)}
-              >
-                New Folder
-              </Button>
-            </>
-          )}
-        </Box>
+          </Box>
+        )}
       </Box>
 
-      {uploadProgress !== null && (
-        <Box sx={{ width: '100%', mb: 2 }}>
-          <LinearProgress variant="determinate" value={uploadProgress} />
-        </Box>
+      {/* Toolbar: selection actions, or filter / sort / view */}
+      <Paper
+        variant="outlined"
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 1,
+          px: 1,
+          py: 0.75,
+          mb: 2,
+          minHeight: 56,
+          flexWrap: 'wrap',
+          position: 'sticky',
+          top: { xs: 64, sm: 72 },
+          zIndex: 5,
+          bgcolor: selectionCount > 0 ? 'action.selected' : 'background.paper',
+          backdropFilter: 'blur(8px)',
+        }}
+      >
+        {selectionCount > 0 ? (
+          <>
+            <Tooltip title="Clear selection (Esc)">
+              <IconButton onClick={clearSelection} aria-label="Clear selection" size="small">
+                <CloseIcon />
+              </IconButton>
+            </Tooltip>
+            <Typography variant="subtitle2" sx={{ mr: 'auto' }} aria-live="polite">
+              {selectionCount} selected
+            </Typography>
+            {!allVisibleSelected && (
+              <Button size="small" startIcon={<SelectAllIcon />} onClick={selectAll}>
+                Select all
+              </Button>
+            )}
+            {itemActions.onRestore && (
+              <Button
+                size="small"
+                startIcon={<RestoreFromTrashIcon />}
+                onClick={() => restoreFiles(selectedFiles)}
+                disabled={restoreMutation.isPending}
+              >
+                Restore
+              </Button>
+            )}
+            <Button size="small" startIcon={<DownloadIcon />} onClick={() => void download(selectedFiles)} disabled={isDownloading}>
+              {selectionCount > 1 || selectedFiles[0]?.type === 'directory' ? 'Download ZIP' : 'Download'}
+            </Button>
+            {itemActions.onDelete && (
+              <Button
+                size="small"
+                color="error"
+                startIcon={deletePermanent ? <DeleteForeverIcon /> : <DeleteOutlineIcon />}
+                onClick={() => setDeleteTargets(selectedFiles)}
+              >
+                {deletePermanent ? 'Delete permanently' : 'Move to Trash'}
+              </Button>
+            )}
+          </>
+        ) : (
+          <>
+            <TextField
+              size="small"
+              placeholder={mode === 'files' ? 'Filter this folder' : 'Filter'}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') setSearch('');
+              }}
+              sx={{ flex: '1 1 200px', maxWidth: 360 }}
+              slotProps={{
+                htmlInput: { 'aria-label': 'Filter items by name' },
+                input: {
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <SearchIcon fontSize="small" />
+                    </InputAdornment>
+                  ),
+                  endAdornment: search ? (
+                    <InputAdornment position="end">
+                      <IconButton size="small" aria-label="Clear filter" onClick={() => setSearch('')}>
+                        <ClearIcon fontSize="small" />
+                      </IconButton>
+                    </InputAdornment>
+                  ) : undefined,
+                },
+              }}
+            />
+            <Typography variant="body2" color="text.secondary" sx={{ mr: 'auto', display: { xs: 'none', md: 'block' } }}>
+              {files ? pluralize(visibleFiles.length, 'item') : ''}
+            </Typography>
+            <Tooltip title="Refresh">
+              <span>
+                <IconButton onClick={() => void refetch()} disabled={isFetching} aria-label="Refresh">
+                  <RefreshIcon />
+                </IconButton>
+              </span>
+            </Tooltip>
+            <SortMenuButton sort={sort} labels={SORT_LABELS} onChange={setSort} />
+            <ToggleButtonGroup
+              size="small"
+              exclusive
+              value={viewMode}
+              onChange={(_e, value) => value && setViewMode(value)}
+              aria-label="View mode"
+            >
+              <ToggleButton value="grid" aria-label="Grid view">
+                <GridViewIcon fontSize="small" />
+              </ToggleButton>
+              <ToggleButton value="list" aria-label="List view">
+                <ViewListIcon fontSize="small" />
+              </ToggleButton>
+            </ToggleButtonGroup>
+          </>
+        )}
+      </Paper>
+
+      {upload.progress && (
+        <Paper variant="outlined" sx={{ p: 1.5, mb: 2 }} role="status" aria-live="polite">
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, mb: 1 }}>
+            <Typography variant="body2" noWrap sx={{ minWidth: 0 }}>
+              Uploading {upload.progress.completed + 1} of {upload.progress.total}: <strong>{upload.progress.currentName}</strong>
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              {upload.progress.percent}%
+            </Typography>
+          </Box>
+          <LinearProgress
+            variant="determinate"
+            value={((upload.progress.completed + upload.progress.percent / 100) / upload.progress.total) * 100}
+          />
+        </Paper>
       )}
 
-      {isLoading ? (
-        <Grid container spacing={2}>
-          {[...Array(8)].map((_, i) => (
-            <Grid size={{ xs: 6, sm: 4, md: 3, lg: 2 }} key={i}>
-              <Skeleton variant="rectangular" height={120} sx={{ borderRadius: 1 }} />
-              <Skeleton width="60%" sx={{ mt: 1 }} />
-            </Grid>
-          ))}
-        </Grid>
-      ) : (
-        <>
-          {viewMode === 'grid' ? (
-            <Grid container spacing={2}>
-              {files?.map((file) => (
-                <Grid size={{ xs: 6, sm: 4, md: 3, lg: 2 }} key={file.name}>
-                  <FileGridItem 
-                    file={file} 
-                    selected={selectedFiles.has(file.name)}
-                    onSelect={handleFileSelect}
-                    onNavigate={handleFileOpen}
-                    onDelete={handleDeleteClick}
-                    onRename={handleRenameClick}
-                    onRestore={handleRestoreClick}
-                    isTrash={mode === 'trash'}
-                  />
-                </Grid>
-              ))}
-            </Grid>
-          ) : (
-            <TableContainer component={Paper}>
-              <Table size="small">
-                <TableHead>
-                  <TableRow>
-                    <TableCell padding="checkbox"></TableCell>
-                    <TableCell>Name</TableCell>
-                    <TableCell align="right">Size</TableCell>
-                    <TableCell align="right">Date</TableCell>
-                    <TableCell align="right" width={50}></TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {files?.map((file) => (
-                    <FileListItem
-                      key={file.name}
-                      file={file}
-                      selected={selectedFiles.has(file.name)}
-                      onSelect={handleFileSelect}
-                      onNavigate={handleFileOpen}
-                      onDelete={handleDeleteClick}
-                      onRename={handleRenameClick}
-                      onRestore={handleRestoreClick}
-                      isTrash={mode === 'trash'}
-                    />
-                  ))}
-                </TableBody>
-              </Table>
-            </TableContainer>
-          )}
-          
-          {files?.length === 0 && (
-            <Box sx={{ p: 4, width: '100%', textAlign: 'center', color: 'text.secondary' }}>
-              Folder is empty. Drag and drop files to upload.
-            </Box>
-          )}
-        </>
-      )}
+      {isFetching && !isLoading && <LinearProgress sx={{ mb: 1, height: 2 }} />}
 
-      <CreateFolderDialog 
-        open={createFolderOpen} 
-        onClose={() => setCreateFolderOpen(false)} 
-        onCreate={(name) => createFolderMutation.mutate(name)} 
+      {renderContent()}
+
+      <NameDialog
+        open={createFolderOpen}
+        title="New folder"
+        label="Folder name"
+        confirmLabel="Create"
+        initialValue=""
+        existingNames={existingNames}
+        onClose={() => setCreateFolderOpen(false)}
+        onSubmit={(name) => createFolderMutation.mutate(name)}
       />
 
-      <CreateFolderDialog 
-        open={renameDialogOpen} 
-        onClose={() => setRenameDialogOpen(false)} 
-        onCreate={(newName) => {
-          if (fileToRename) {
-            renameFileMutation.mutate({ file: fileToRename, newName });
-          }
-        }} 
+      <NameDialog
+        open={renameTarget !== null}
+        title={`Rename ${renameTarget?.type === 'directory' ? 'folder' : 'file'}`}
+        label="New name"
+        confirmLabel="Rename"
+        initialValue={renameTarget?.name ?? ''}
+        existingNames={existingNames}
+        onClose={() => setRenameTarget(null)}
+        onSubmit={(newName) => renameTarget && renameMutation.mutate({ file: renameTarget, newName })}
       />
 
       <ConfirmDialog
-        open={deleteConfirmOpen}
-        title="Delete Item"
-        content={`Are you sure you want to delete "${fileToDelete?.name}"? This action cannot be undone.`}
-        onClose={() => setDeleteConfirmOpen(false)}
-        onConfirm={() => fileToDelete && deleteFileMutation.mutate(fileToDelete)}
+        open={deleteTargets !== null}
+        title={
+          deletePermanent
+            ? `Delete ${deleteCount === 1 ? 'this item' : pluralize(deleteCount, 'item')} permanently?`
+            : `Move ${deleteCount === 1 ? 'this item' : pluralize(deleteCount, 'item')} to Trash?`
+        }
+        content={
+          <>
+            {deleteCount === 1 ? (
+              <strong>{deleteTargets?.[0]?.name}</strong>
+            ) : (
+              <>
+                <strong>
+                  {deleteTargets
+                    ?.slice(0, 3)
+                    .map((f) => f.name)
+                    .join(', ')}
+                </strong>
+                {deleteCount > 3 && ` and ${deleteCount - 3} more`}
+              </>
+            )}
+            {deletePermanent
+              ? ' will be deleted for good. This cannot be undone.'
+              : ' will be moved to Trash. You can restore from Trash later.'}
+          </>
+        }
+        confirmLabel={deletePermanent ? 'Delete permanently' : 'Move to Trash'}
+        confirmColor={deletePermanent ? 'error' : 'warning'}
+        loading={deleteMutation.isPending}
+        onClose={() => setDeleteTargets(null)}
+        onConfirm={() => deleteTargets && deleteMutation.mutate(deleteTargets)}
       />
 
-      <Snackbar open={errorOpen} autoHideDuration={6000} onClose={handleCloseError}>
-        <Alert onClose={handleCloseError} severity="error" sx={{ width: '100%' }}>
-          {errorMessage}
+      <Snackbar
+        key={notice?.key}
+        open={notice !== null}
+        autoHideDuration={notice?.severity === 'error' ? 8000 : 4000}
+        onClose={(_e, reason) => {
+          if (reason !== 'clickaway') setNotice(null);
+        }}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        <Alert onClose={() => setNotice(null)} severity={notice?.severity ?? 'info'} variant="filled" sx={{ width: '100%' }}>
+          {notice?.message}
         </Alert>
       </Snackbar>
     </Box>

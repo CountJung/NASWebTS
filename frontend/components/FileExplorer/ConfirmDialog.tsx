@@ -7,35 +7,57 @@ import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
+import CircularProgress from '@mui/material/CircularProgress';
 
 interface ConfirmDialogProps {
   open: boolean;
   title: string;
-  content: string;
+  content: React.ReactNode;
+  confirmLabel?: string;
+  confirmColor?: 'primary' | 'error' | 'warning';
+  loading?: boolean;
   onClose: () => void;
   onConfirm: () => void;
 }
 
-export default function ConfirmDialog({ open, title, content, onClose, onConfirm }: ConfirmDialogProps) {
+export default function ConfirmDialog({
+  open,
+  title,
+  content,
+  confirmLabel = 'Confirm',
+  confirmColor = 'error',
+  loading = false,
+  onClose,
+  onConfirm,
+}: ConfirmDialogProps) {
   return (
     <Dialog
       open={open}
-      onClose={onClose}
-      aria-labelledby="alert-dialog-title"
-      aria-describedby="alert-dialog-description"
+      onClose={loading ? undefined : onClose}
+      aria-labelledby="confirm-dialog-title"
+      aria-describedby="confirm-dialog-description"
+      fullWidth
+      maxWidth="xs"
     >
-      <DialogTitle id="alert-dialog-title">
-        {title}
-      </DialogTitle>
+      <DialogTitle id="confirm-dialog-title">{title}</DialogTitle>
       <DialogContent>
-        <DialogContentText id="alert-dialog-description">
+        <DialogContentText id="confirm-dialog-description" component="div">
           {content}
         </DialogContentText>
       </DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button onClick={onConfirm} autoFocus color="error">
-          Confirm
+      <DialogActions sx={{ px: 3, pb: 2 }}>
+        <Button onClick={onClose} disabled={loading}>
+          Cancel
+        </Button>
+        <Button
+          onClick={onConfirm}
+          autoFocus
+          variant="contained"
+          color={confirmColor}
+          disabled={loading}
+          startIcon={loading ? <CircularProgress size={16} color="inherit" /> : undefined}
+        >
+          {confirmLabel}
         </Button>
       </DialogActions>
     </Dialog>

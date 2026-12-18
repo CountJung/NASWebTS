@@ -1,18 +1,18 @@
 import { Suspense } from 'react';
-import FileExplorer from "@/components/FileExplorer/FileExplorer";
-import Box from "@mui/material/Box";
-import Typography from "@mui/material/Typography";
-import CircularProgress from "@mui/material/CircularProgress";
+import FileExplorer from '@/components/FileExplorer/FileExplorer';
+import Box from '@mui/material/Box';
+import CircularProgress from '@mui/material/CircularProgress';
 
 export default function Home() {
   return (
-    <Box>
-      <Typography variant="h4" gutterBottom>
-        File Explorer
-      </Typography>
-      <Suspense fallback={<Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}><CircularProgress /></Box>}>
-        <FileExplorer />
-      </Suspense>
-    </Box>
+    <Suspense
+      fallback={
+        <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
+          <CircularProgress />
+        </Box>
+      }
+    >
+      <FileExplorer mode="files" />
+    </Suspense>
   );
 }
