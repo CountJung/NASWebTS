@@ -270,7 +270,10 @@ export class FilesService {
               createdAt: stats.birthtime,
               updatedAt: stats.mtime,
               // Lets the client open, download or locate the file outside the current folder.
-              path: path.relative(this.rootPath, filePath).split(path.sep).join('/'),
+              path: path
+                .relative(this.rootPath, filePath)
+                .split(path.sep)
+                .join('/'),
             });
           }
         } catch (e) {

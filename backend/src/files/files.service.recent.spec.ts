@@ -14,7 +14,10 @@ describe('FilesService.getRecentFiles', () => {
     await fs.mkdir(path.join(rootPath, 'photos', '2024'), { recursive: true });
     await fs.mkdir(path.join(rootPath, '.trash'), { recursive: true });
     await fs.writeFile(path.join(rootPath, 'top.txt'), 'top');
-    await fs.writeFile(path.join(rootPath, 'photos', '2024', 'top.txt'), 'nested');
+    await fs.writeFile(
+      path.join(rootPath, 'photos', '2024', 'top.txt'),
+      'nested',
+    );
     await fs.writeFile(path.join(rootPath, '.trash', 'deleted.txt'), 'gone');
 
     const module: TestingModule = await Test.createTestingModule({
@@ -22,7 +25,11 @@ describe('FilesService.getRecentFiles', () => {
         FilesService,
         {
           provide: ConfigService,
-          useValue: { get: jest.fn((key: string) => (key === 'ROOT_PATH' ? rootPath : undefined)) },
+          useValue: {
+            get: jest.fn((key: string) =>
+              key === 'ROOT_PATH' ? rootPath : undefined,
+            ),
+          },
         },
       ],
     }).compile();

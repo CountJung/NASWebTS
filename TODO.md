@@ -57,6 +57,12 @@ Last reviewed: 2026-12-18
 
 ## Current Verification Notes
 
+- [x] 2026-12-18 (`claude/ui-ux-improvements`): `cd frontend && npm run lint` clean, `npx tsc --noEmit` clean, `npm run build` passed; `cd backend && npm test -- --runInBand` 13/13 passed (incl. new `files.service.recent.spec.ts`), `npm run build` passed.
+- [x] 2026-12-18: Smoke-ran the built backend against a temp root: `/api/files/recent` returns `path` (Korean names OK); `/api/files/download` without the bearer token returns 401, confirming why the old `window.open` download failed.
+- [ ] Not yet checked in a real browser (no browser available in the agent environment): layout on desktop/mobile, drag-select, drop upload, dark mode.
+- [ ] Backend `npx eslint src` already reported ~36 errors in `files.service.ts` before this branch (prettier, `any`, require-await); left as is.
+- [ ] CORS does not expose `Content-Disposition`, so the browser cannot read server file names; the client falls back to the item name (single file) or `download_<time>.zip`.
+
 - [x] Ran `cd frontend && npm run lint`; fixed the reported lint errors/warnings in touched frontend files.
 - [x] Ran `cd backend && npm test -- --runInBand`; fixed missing provider mocks in basic Nest specs.
 - [x] Ran `cd backend && npm run build`; Nest build passed.
