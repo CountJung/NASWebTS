@@ -1,6 +1,6 @@
 # NASWebTS TODO
 
-Last reviewed: 2026-06-09
+Last reviewed: 2026-12-18
 
 ## P0 - Security And Remote Deployment
 
@@ -17,7 +17,7 @@ Last reviewed: 2026-06-09
 
 - [ ] Add focused backend tests for path traversal, trash permanent delete, restore metadata, duplicate restore names, rename edge cases, Korean filenames, and missing files.
 - [ ] Make bulk delete/restore/download APIs first-class backend endpoints with partial-failure reporting instead of many client-side sequential requests.
-- [ ] Make recent files include enough path metadata to open/download files outside the current directory.
+- [x] Make recent files include enough path metadata to open/download files outside the current directory.
 - [ ] Replace sync filesystem calls in request paths with async equivalents where practical, especially logs and large directory traversal.
 - [ ] Bound `getRecentFiles` traversal for very large NAS roots with pagination, max depth, cancellation, or an index/cache.
 - [ ] Store users/config in a more robust persistence layer or add file locking/atomic writes to avoid JSON corruption under concurrent requests.
@@ -27,13 +27,15 @@ Last reviewed: 2026-06-09
 ## P2 - Frontend UX And Maintainability
 
 - [ ] Split `FileExplorer.tsx` into smaller hooks/components for query loading, mutations, toolbar, grid/list views, downloads, and dialogs.
-- [ ] Add clear loading, disabled, success, and partial-failure states for uploads, downloads, delete, restore, and rename.
-- [ ] Replace browser `confirm`/`alert` calls with MUI dialogs/snackbars for consistent UX and accessibility.
-- [ ] Use the configured backend URL for direct single-file downloads instead of hardcoded `http://localhost:4000`.
+  - Partly done (2026-12-18): upload queue, view/sort preferences, item menu, name dialog, sort menu and empty state are separate; queries/mutations and the toolbar still live in `FileExplorer.tsx`.
+- [x] Add clear loading, disabled, success, and partial-failure states for uploads, downloads, delete, restore, and rename.
+- [x] Replace browser `confirm`/`alert` calls with MUI dialogs/snackbars for consistent UX and accessibility.
+- [x] Use the configured backend URL for direct single-file downloads instead of hardcoded `http://localhost:4000`.
 - [ ] Add virtualization or `content-visibility` for large directories.
-- [ ] Persist user preferences such as grid/list view and sort order with versioned localStorage data.
+- [x] Persist user preferences such as grid/list view and sort order with versioned localStorage data.
 - [ ] Improve keyboard accessibility for file selection, open, menu, rename, delete, restore, and upload actions.
-- [ ] Use `Intl.DateTimeFormat` and `Intl.NumberFormat` for file dates and sizes instead of ad hoc formatting.
+  - Partly done (2026-12-18): items are focusable; Enter opens, Space selects, Shift+F10/context menu opens actions, F2 renames, Delete moves to Trash, Ctrl/Cmd+A selects all, Esc clears. Arrow-key movement between items is still missing.
+- [x] Use `Intl.DateTimeFormat` and `Intl.NumberFormat` for file dates and sizes instead of ad hoc formatting.
 
 ## P3 - Observability And Operations
 
@@ -43,7 +45,23 @@ Last reviewed: 2026-06-09
 - [ ] Document remote deployment steps for Mac mini usage: reverse proxy/HTTPS, firewall, Docker volumes, backup, restart, and environment templates.
 - [ ] Add CI commands for frontend lint/build and backend test/build.
 
+## UI/UX Pass (2026-12-18, branch `claude/ui-ux-improvements`)
+
+- Single-file download now goes through the authenticated API client (it used `window.open` without the token, so the backend returned 401).
+- Recent view returns each file's root-relative `path`, so files there can be downloaded and shown in their folder.
+- Delete in Files says "Move to Trash" (it never was permanent); Trash says "Delete permanently". Rename has its own dialog prefilled with the current name.
+- Uploads run one at a time with "n of m" progress and a summary of failures.
+- Login and OAuth callback render without the app shell; protected pages wait for auth instead of firing requests that return 401; sign-in returns to the page you came from; an expired session sends you to sign in.
+- Guests no longer see upload/new folder/rename/delete actions that the backend rejects.
+- Added filter, sort (folders first), persisted grid/list view, list select-all, right-click menu, file-type icons, empty/error states with retry.
+
 ## Current Verification Notes
+
+- [x] 2026-12-18 (`claude/ui-ux-improvements`): `cd frontend && npm run lint` clean, `npx tsc --noEmit` clean, `npm run build` passed; `cd backend && npm test -- --runInBand` 13/13 passed (incl. new `files.service.recent.spec.ts`), `npm run build` passed.
+- [x] 2026-12-18: Smoke-ran the built backend against a temp root: `/api/files/recent` returns `path` (Korean names OK); `/api/files/download` without the bearer token returns 401, confirming why the old `window.open` download failed.
+- [ ] Not yet checked in a real browser (no browser available in the agent environment): layout on desktop/mobile, drag-select, drop upload, dark mode.
+- [ ] Backend `npx eslint src` already reported ~36 errors in `files.service.ts` before this branch (prettier, `any`, require-await); left as is.
+- [ ] CORS does not expose `Content-Disposition`, so the browser cannot read server file names; the client falls back to the item name (single file) or `download_<time>.zip`.
 
 - [x] Ran `cd frontend && npm run lint`; fixed the reported lint errors/warnings in touched frontend files.
 - [x] Ran `cd backend && npm test -- --runInBand`; fixed missing provider mocks in basic Nest specs.

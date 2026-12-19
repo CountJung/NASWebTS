@@ -4,4 +4,6 @@ export interface FileInfo {
   size: number;
   createdAt: string;
   updatedAt: string;
+  /** Path relative to the storage root. Only returned for views that mix folders, such as Recent. */
+  path?: string;
 }

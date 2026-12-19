@@ -10,7 +10,8 @@ interface AuthContextType {
   loading: boolean;
   login: () => void;
   logout: (redirectTo?: string) => void;
-  checkAuth: () => Promise<void>;
+  /** Loads the current user. Resolves to true when a valid session was found. */
+  checkAuth: () => Promise<boolean>;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -18,7 +19,7 @@ const AuthContext = createContext<AuthContextType>({
   loading: true,
   login: () => {},
   logout: () => {},
-  checkAuth: async () => {},
+  checkAuth: async () => false,
 });
 
 export const useAuth = () => useContext(AuthContext);
@@ -32,16 +33,18 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     const token = localStorage.getItem('accessToken');
     if (!token) {
       setLoading(false);
-      return;
+      return false;
     }
 
     try {
       const response = await api.get('/users/me');
       setUser(response.data);
+      return true;
     } catch (error) {
       console.error('Failed to fetch user profile', error);
       localStorage.removeItem('accessToken');
       setUser(null);
+      return false;
     } finally {
       setLoading(false);
     }

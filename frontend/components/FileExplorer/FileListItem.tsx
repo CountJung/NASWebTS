@@ -3,137 +3,97 @@
 import * as React from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
-import FolderIcon from '@mui/icons-material/Folder';
-import InsertDriveFileIcon from '@mui/icons-material/InsertDriveFile';
 import IconButton from '@mui/material/IconButton';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
-import Menu from '@mui/material/Menu';
-import MenuItem from '@mui/material/MenuItem';
 import Checkbox from '@mui/material/Checkbox';
 import TableRow from '@mui/material/TableRow';
 import TableCell from '@mui/material/TableCell';
 import { FileInfo } from '@/types/file';
-import { format } from 'date-fns';
+import { formatBytes, formatDateTime } from '@/lib/format';
+import FileTypeIcon from './FileTypeIcon';
+import FileActionsMenu, { FileItemActions, useItemMenu } from './FileActionsMenu';
+import { getSelectionMode, handleItemKeyDown } from './itemInteractions';
 
 interface FileListItemProps {
   file: FileInfo;
+  itemId: string;
   selected: boolean;
-  onSelect: (file: FileInfo, multi: boolean) => void;
-  onNavigate: (file: FileInfo) => void;
-  onDelete: (file: FileInfo) => void;
-  onRename: (file: FileInfo) => void;
-  onRestore?: (file: FileInfo) => void;
-  isTrash?: boolean;
+  actions: FileItemActions;
+  subtitle?: string;
 }
 
-export default function FileListItem({ 
-  file, 
-  selected, 
-  onSelect, 
-  onNavigate, 
-  onDelete, 
-  onRename,
-  onRestore,
-  isTrash
-}: FileListItemProps) {
-  const [anchorEl, setAnchorEl] = React.useState<null | HTMLElement>(null);
-  const open = Boolean(anchorEl);
-
-  const handleMenuClick = (event: React.MouseEvent<HTMLElement>) => {
-    event.stopPropagation();
-    setAnchorEl(event.currentTarget);
-  };
-
-  const handleClose = (event: React.MouseEvent<HTMLElement>) => {
-    event.stopPropagation();
-    setAnchorEl(null);
-  };
-
-  const handleDelete = (event: React.MouseEvent<HTMLElement>) => {
-    handleClose(event);
-    onDelete(file);
-  };
-
-  const handleRename = (event: React.MouseEvent<HTMLElement>) => {
-    handleClose(event);
-    onRename(file);
-  };
-
-  const handleRestore = (event: React.MouseEvent<HTMLElement>) => {
-    handleClose(event);
-    if (onRestore) onRestore(file);
-  };
-
-  const handleClick = (event: React.MouseEvent) => {
-    onSelect(file, event.ctrlKey || event.metaKey);
-  };
-
-  const handleDoubleClick = () => {
-    onNavigate(file);
-  };
+function FileListItem({ file, itemId, selected, actions, subtitle }: FileListItemProps) {
+  const menu = useItemMenu();
+  const isFolder = file.type === 'directory';
 
   return (
     <TableRow
       className="selectable-item"
-      data-id={file.name}
+      data-id={itemId}
       hover
-      onClick={handleClick}
-      onDoubleClick={handleDoubleClick}
+      tabIndex={0}
+      aria-selected={selected}
       selected={selected}
-      sx={{ 
+      onClick={(event) => actions.onSelect(file, getSelectionMode(event))}
+      onDoubleClick={() => actions.onOpen(file)}
+      onContextMenu={menu.openFromContextMenu}
+      onKeyDown={(event) => handleItemKeyDown(event, file, actions, menu)}
+      sx={{
         cursor: 'pointer',
-        '&.Mui-selected': { backgroundColor: 'action.selected' },
-        '&.Mui-selected:hover': { backgroundColor: 'action.selected' }
+        userSelect: 'none',
+        '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: -2 },
+        '& td': { borderBottomColor: 'divider' },
       }}
     >
       <TableCell padding="checkbox">
         <Checkbox
           color="primary"
           checked={selected}
-          onChange={() => {
-            // Checkbox click always toggles, but we treat it as multi-select add/remove usually
-            // Or we can just let the row click handle it. 
-            // If we click checkbox specifically, we probably want to toggle without clearing others?
-            // Let's just pass true for multi to toggle.
-            onSelect(file, true); 
-          }}
+          onChange={() => actions.onSelect(file, 'toggle')}
           onClick={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          slotProps={{ input: { 'aria-label': `Select ${file.name}` } }}
         />
       </TableCell>
-      <TableCell sx={{ display: 'flex', alignItems: 'center' }}>
-        <Box sx={{ mr: 2, color: file.type === 'directory' ? 'primary.main' : 'text.secondary', display: 'flex' }}>
-          {file.type === 'directory' ? <FolderIcon /> : <InsertDriveFileIcon />}
+      <TableCell sx={{ maxWidth: 0, width: '100%' }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0 }}>
+          <FileTypeIcon file={file} sx={{ flexShrink: 0 }} />
+          <Box sx={{ minWidth: 0 }}>
+            <Typography variant="body2" noWrap title={file.name} sx={{ fontWeight: isFolder ? 500 : 400 }}>
+              {file.name}
+            </Typography>
+            {subtitle && (
+              <Typography variant="caption" color="text.secondary" noWrap display="block" title={subtitle}>
+                {subtitle}
+              </Typography>
+            )}
+            {/* On phones the size/date columns are hidden, so show them under the name. */}
+            <Typography variant="caption" color="text.secondary" noWrap sx={{ display: { xs: 'block', sm: 'none' } }}>
+              {isFolder ? formatDateTime(file.updatedAt) : `${formatBytes(file.size)} · ${formatDateTime(file.updatedAt)}`}
+            </Typography>
+          </Box>
         </Box>
-        <Typography variant="body2">{file.name}</Typography>
       </TableCell>
-      <TableCell align="right">
-        {file.type === 'directory' ? '-' : `${(file.size / 1024).toFixed(1)} KB`}
+      <TableCell align="right" sx={{ display: { xs: 'none', sm: 'table-cell' }, whiteSpace: 'nowrap', color: 'text.secondary' }}>
+        {isFolder ? '—' : formatBytes(file.size)}
       </TableCell>
-      <TableCell align="right">
-        {format(new Date(file.updatedAt), 'yyyy-MM-dd HH:mm')}
+      <TableCell align="right" sx={{ display: { xs: 'none', sm: 'table-cell' }, whiteSpace: 'nowrap', color: 'text.secondary' }}>
+        {formatDateTime(file.updatedAt)}
       </TableCell>
-      <TableCell align="right" padding="none">
+      <TableCell align="right" padding="none" sx={{ pr: 1 }}>
         <IconButton
-          aria-label="more"
-          onClick={handleMenuClick}
+          aria-label={`More actions for ${file.name}`}
+          aria-haspopup="menu"
+          onClick={menu.openFromButton}
+          onDoubleClick={(e) => e.stopPropagation()}
           size="small"
         >
           <MoreVertIcon fontSize="small" />
         </IconButton>
-        <Menu
-          anchorEl={anchorEl}
-          open={open}
-          onClose={handleClose}
-          onClick={(e) => e.stopPropagation()}
-        >
-          {isTrash ? (
-            <MenuItem onClick={handleRestore}>Restore</MenuItem>
-          ) : (
-            <MenuItem onClick={handleRename}>Rename</MenuItem>
-          )}
-          <MenuItem onClick={handleDelete} sx={{ color: 'error.main' }}>Delete</MenuItem>
-        </Menu>
+        <FileActionsMenu file={file} anchor={menu.anchor} actions={actions} onClose={menu.close} />
       </TableCell>
     </TableRow>
   );
 }
+
+export default React.memo(FileListItem);
