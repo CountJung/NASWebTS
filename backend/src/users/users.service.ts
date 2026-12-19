@@ -2,6 +2,7 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'fs';
 import * as path from 'path';
+import { writeFileAtomicSync } from '../common/atomic-write';
 import { User, UserRole } from './user.interface';
 
 @Injectable()
@@ -36,7 +37,7 @@ export class UsersService implements OnModuleInit {
   }
 
   private saveUsers() {
-    fs.writeFileSync(this.dataPath, JSON.stringify(this.users, null, 2));
+    writeFileAtomicSync(this.dataPath, JSON.stringify(this.users, null, 2));
   }
 
   async findOne(id: string): Promise<User | undefined> {

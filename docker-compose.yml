@@ -1,25 +1,47 @@
+# Copy backend/.env.example to backend/.env and fill it in before `docker compose up --build`.
+# Set NEXT_PUBLIC_BACKEND_URL (in a root .env file or your shell) to the URL browsers use to reach the backend;
+# it is baked into the frontend at build time.
 services:
   backend:
     build: ./backend
     container_name: nas-backend
+    env_file:
+      - ./backend/.env
+    environment:
+      - ROOT_PATH=/app/nas-storage
+      - PORT=4000
     ports:
       - "4000:4000"
     volumes:
+      # Files you store
       - ./nas-storage:/app/nas-storage
-    environment:
-      - ROOT_PATH=./nas-storage
-      - PORT=4000
+      # users.json (accounts and roles)
+      - ./backend-data:/app/data
+      # application and audit logs
+      - ./backend-logs:/app/logs
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     networks:
       - nas-network
     restart: always
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_BACKEND_URL: ${NEXT_PUBLIC_BACKEND_URL:-http://localhost:4000}
     container_name: nas-frontend
+    environment:
+      - PORT=3000
     ports:
       - "3000:3000"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     networks:
       - nas-network
     restart: always

@@ -37,3 +37,7 @@ Thumbs.db
 
 # NAS Storage (Local dev)
 nas-storage/
+
+# Docker Compose volumes
+backend-data/
+backend-logs/

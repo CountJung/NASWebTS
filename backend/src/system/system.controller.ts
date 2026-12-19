@@ -4,6 +4,7 @@ import { AuthGuard } from '@nestjs/passport';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { UserRole } from '../users/user.interface';
+import { LogContentQueryDto, UpdateSystemConfigDto } from './system.dto';
 
 @Controller('system')
 @UseGuards(AuthGuard('jwt'), RolesGuard)
@@ -17,15 +18,7 @@ export class SystemController {
   }
 
   @Post('config')
-  updateConfig(
-    @Body()
-    body: {
-      backendPort?: string;
-      frontendPort?: string;
-      logCleanupIntervalHours?: string | number;
-      logRetentionDays?: string | number;
-    },
-  ) {
+  updateConfig(@Body() body: UpdateSystemConfigDto) {
     return this.systemService.updateConfig(body);
   }
 
@@ -35,8 +28,7 @@ export class SystemController {
   }
 
   @Get('logs/content')
-  getLogContent(@Query('path') logPath: string, @Query('lines') lines?: string) {
-    const n = lines ? Number(lines) : 500;
-    return this.systemService.readLogTail(logPath, n);
+  getLogContent(@Query() query: LogContentQueryDto) {
+    return this.systemService.readLogTail(query.path, query.lines ?? 500);
   }
 }

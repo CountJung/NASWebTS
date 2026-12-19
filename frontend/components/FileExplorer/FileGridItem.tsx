@@ -45,6 +45,9 @@ function FileGridItem({ file, itemId, selected, actions, subtitle }: FileGridIte
         cursor: 'pointer',
         userSelect: 'none',
         height: '100%',
+        // Lets the browser skip rendering off-screen cards in very large folders.
+        contentVisibility: 'auto',
+        containIntrinsicSize: 'auto 180px',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',

@@ -13,6 +13,7 @@ export type FileActionType =
   | 'UPLOAD'
   | 'MKDIR'
   | 'DELETE'
+  | 'DELETE_MULTIPLE'
   | 'RENAME'
   | 'RESTORE'
   | 'RESTORE_MULTIPLE';
@@ -20,6 +21,9 @@ export type FileActionType =
 export interface FileAuditEvent {
   action: FileActionType;
   success: boolean;
+  requestId?: string;
+  newName?: string;
+  fileNames?: string[];
   userId?: string;
   email?: string;
   role?: string;
