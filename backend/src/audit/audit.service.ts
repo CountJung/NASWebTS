@@ -21,6 +21,9 @@ export type FileActionType =
 export interface FileAuditEvent {
   action: FileActionType;
   success: boolean;
+  requestId?: string;
+  newName?: string;
+  fileNames?: string[];
   userId?: string;
   email?: string;
   role?: string;

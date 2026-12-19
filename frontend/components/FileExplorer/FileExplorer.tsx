@@ -394,6 +394,19 @@ export default function FileExplorer({ mode = 'files' }: FileExplorerProps) {
     [getItemId, scope, visibleFiles],
   );
 
+  // Shift+Arrow on an item extends the selection to the newly focused item.
+  React.useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const onRangeSelect = (event: Event) => {
+      const id = (event as CustomEvent<string>).detail;
+      const file = visibleFiles.find((f) => getItemId(f) === id);
+      if (file) handleSelect(file, 'range');
+    };
+    container.addEventListener('explorer-range-select', onRangeSelect);
+    return () => container.removeEventListener('explorer-range-select', onRangeSelect);
+  }, [visibleFiles, getItemId, handleSelect]);
+
   const itemActions = React.useMemo<FileItemActions>(() => {
     const actions: FileItemActions = {
       onSelect: handleSelect,
@@ -607,7 +620,7 @@ export default function FileExplorer({ mode = 'files' }: FileExplorerProps) {
 
     if (viewMode === 'grid') {
       return (
-        <Grid container spacing={2} role="listbox" aria-multiselectable="true" aria-label="Files">
+        <Grid container spacing={2} role="listbox" aria-multiselectable="true" aria-label="Files" data-explorer-items>
           {visibleFiles.map((file) => {
             const id = getItemId(file);
             return (
@@ -662,7 +675,7 @@ export default function FileExplorer({ mode = 'files' }: FileExplorerProps) {
               </TableCell>
             </TableRow>
           </TableHead>
-          <TableBody>
+          <TableBody data-explorer-items>
             {visibleFiles.map((file) => {
               const id = getItemId(file);
               return (

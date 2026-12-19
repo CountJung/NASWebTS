@@ -28,7 +28,8 @@ Last reviewed: 2026-12-19
 - [x] Make bulk delete/restore/download APIs first-class backend endpoints with partial-failure reporting instead of many client-side sequential requests.
   - Done 2026-12-19: `POST /files/delete-multiple` and `/files/restore-multiple` return `{ succeeded, failed[] }`; the UI reports partial failures. ZIP download validates all paths first.
 - [x] Make recent files include enough path metadata to open/download files outside the current directory.
-- [ ] Replace sync filesystem calls in request paths with async equivalents where practical, especially logs and large directory traversal.
+- [x] Replace sync filesystem calls in request paths with async equivalents where practical, especially logs and large directory traversal.
+  - Done 2026-12-19: `FilesService` and the log viewer (`SystemService.listLogFiles/readLogTail`) use `fs/promises`. Startup-only reads of `users.json`/`.env` stay synchronous.
 - [x] Bound `getRecentFiles` traversal for very large NAS roots with pagination, max depth, cancellation, or an index/cache.
   - Done 2026-12-19: depth 32, 50,000 entries, top-20 kept while walking, symlinked folders not followed.
 - [x] Store users/config in a more robust persistence layer or add file locking/atomic writes to avoid JSON corruption under concurrent requests.
@@ -45,16 +46,19 @@ Last reviewed: 2026-12-19
 - [x] Add clear loading, disabled, success, and partial-failure states for uploads, downloads, delete, restore, and rename.
 - [x] Replace browser `confirm`/`alert` calls with MUI dialogs/snackbars for consistent UX and accessibility.
 - [x] Use the configured backend URL for direct single-file downloads instead of hardcoded `http://localhost:4000`.
-- [ ] Add virtualization or `content-visibility` for large directories.
+- [x] Add virtualization or `content-visibility` for large directories.
+  - Done 2026-12-19 (grid): cards use `content-visibility: auto`. Table rows can't use it; true virtualization for the list view is still open if folders reach many thousands of items.
 - [x] Persist user preferences such as grid/list view and sort order with versioned localStorage data.
-- [ ] Improve keyboard accessibility for file selection, open, menu, rename, delete, restore, and upload actions.
-  - Partly done (2026-12-18): items are focusable; Enter opens, Space selects, Shift+F10/context menu opens actions, F2 renames, Delete moves to Trash, Ctrl/Cmd+A selects all, Esc clears. Arrow-key movement between items is still missing.
+- [x] Improve keyboard accessibility for file selection, open, menu, rename, delete, restore, and upload actions.
+  - Partly done (2026-12-18): items are focusable; Enter opens, Space selects, Shift+F10/context menu opens actions, F2 renames, Delete moves to Trash, Ctrl/Cmd+A selects all, Esc clears. Arrow keys/Home/End move between items (Shift+Arrow extends the selection) since 2026-12-19.
 - [x] Use `Intl.DateTimeFormat` and `Intl.NumberFormat` for file dates and sizes instead of ad hoc formatting.
 
 ## P3 - Observability And Operations
 
-- [ ] Add structured audit logs for user identity, action, safe relative path, outcome, duration, and request correlation ID.
+- [x] Add structured audit logs for user identity, action, safe relative path, outcome, duration, and request correlation ID.
+  - Done 2026-12-19: audit JSON lines now include `requestId` (also returned as `X-Request-Id`), new names and restored file names, and the uploaded file's real name and size.
 - [ ] Ensure logs do not include secrets, bearer tokens, full local absolute paths, or oversized frontend payloads.
+  - Partly done 2026-12-19: audit entries record only error codes for internal errors (no absolute paths), browser log URLs drop query strings, browser log text is length-capped and single-line. Nest's own error log still prints stack traces with server paths.
 - [x] Add health endpoints for backend readiness, storage root accessibility, writable data/log directories, and OAuth config presence.
   - Done 2026-12-19: public `GET /api/health` (storage, data and log folders writable, OAuth configured); 503 when not ready.
 - [x] Document remote deployment steps for Mac mini usage: reverse proxy/HTTPS, firewall, Docker volumes, backup, restart, and environment templates.
@@ -74,7 +78,7 @@ Last reviewed: 2026-12-19
 
 ## Current Verification Notes
 
-- [x] 2026-12-19 (`claude/todo-hardening`): backend `npm test -- --runInBand` 80/80, `npm run build` OK; frontend `npm run lint`, `npx tsc --noEmit`, `npm run build` OK.
+- [x] 2026-12-19 (`claude/todo-hardening`): backend `npm test -- --runInBand` 85/85, `npm run build` OK; frontend `npm run lint`, `npx tsc --noEmit`, `npm run build` OK.
 - [x] 2026-12-19: Smoke-ran the built backend: traversal 400, invalid names 400, unknown role 400, Korean upload kept its name, 2 MB upload over a 1 MB limit 413 with the temp file removed, CORS exposes `Content-Disposition` with an RFC 6266 file name, `/api/health` OK, browser log endpoint 429 after 30/min with newlines flattened, bulk delete reports partial failure, trash lists `originalPath`.
 - [ ] Not checked in a real browser or with real Google OAuth (no browser or Google credentials in the agent environment).
 

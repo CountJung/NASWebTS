@@ -6,6 +6,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { WINSTON_MODULE_NEST_PROVIDER } from 'nest-winston';
 import { getAllowedOrigins } from './config/app-config';
+import { requestIdMiddleware } from './common/request-id';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
@@ -14,6 +15,8 @@ async function bootstrap() {
   const configService = app.get(ConfigService);
 
   app.useLogger(app.get(WINSTON_MODULE_NEST_PROVIDER));
+
+  app.use(requestIdMiddleware);
 
   // JSON bodies are small (paths, names, settings); uploads use multipart and have their own limits.
   app.use(json({ limit: '1mb' }));
@@ -39,7 +42,7 @@ async function bootstrap() {
     origin: getAllowedOrigins(configService),
     credentials: true,
     // Lets the browser read the file name of downloads.
-    exposedHeaders: ['Content-Disposition'],
+    exposedHeaders: ['Content-Disposition', 'X-Request-Id'],
   });
 
   const port = Number(configService.get<string>('PORT')) || 4000;
