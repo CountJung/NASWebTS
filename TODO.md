@@ -1,6 +1,11 @@
 # NASWebTS TODO
 
-Last reviewed: 2026-12-18
+Last reviewed: 2026-12-19
+
+## Status Note (2026-12-19)
+
+- PR #1 "Improve file explorer UI/UX" (`claude/ui-ux-improvements`) was verified (frontend lint/typecheck/build, backend tests 13/13, backend smoke test) and merged into `master` on 2026-12-19.
+- P0 security items below are being worked on in the `claude/todo-hardening` branch; check that branch before starting duplicate work. This note only records status on `master` and does not change the checkboxes.
 
 ## P0 - Security And Remote Deployment
 
