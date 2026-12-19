@@ -2,6 +2,11 @@
 
 Last reviewed: 2026-12-19
 
+## Status Note (2026-12-19)
+
+- PR #1 "Improve file explorer UI/UX" (`claude/ui-ux-improvements`) was verified (frontend lint/typecheck/build, backend tests 13/13, backend smoke test) and merged into `master` on 2026-12-19.
+- PR #2 (`claude/todo-hardening`) implements the P0 security items and most P1/P3 items below; the checkboxes and "Done" notes reflect that branch. Items still open are left unchecked.
+
 ## P0 - Security And Remote Deployment
 
 - [x] Replace naive path containment checks with a shared safe-path helper that uses `path.resolve`, `path.relative`, and explicit root-boundary validation for files, trash, logs, restore metadata, rename targets, and uploads.
