@@ -10,7 +10,7 @@ proxy or tunnel options in section 3 instead of opening the ports directly.
 ## 1. Configure
 
 1. Copy `backend/.env.example` to `backend/.env` and fill in:
-   - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL` (e.g. `http://<nas-ip>:4000/api/auth/google/callback` for LAN use; add the same URL in Google Cloud Console).
+   - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`. Google only accepts HTTPS redirect URIs (localhost is the only http exception) and rejects raw IP hosts, so even for LAN use the callback must go through an HTTPS domain, e.g. `https://<your-domain>.synology.me/api/auth/google/callback` via the DSM reverse proxy (Control Panel > Login Portal > Advanced > Reverse Proxy, forwarding `/api` to `localhost:4000`). Register the same URL in Google Cloud Console. Day-to-day app access can still be over the LAN.
    - `JWT_SECRET`: a long random string (`openssl rand -base64 48`).
    - `ADMIN_EMAILS`: your Google account(s).
    - `FRONTEND_URL`: the URL of the web app as browsers reach it (e.g. `http://<nas-ip>:3000` on the LAN). Add other origins to `CORS_ORIGINS` if needed.
