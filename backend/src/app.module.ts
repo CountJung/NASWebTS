@@ -1,5 +1,9 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { validateEnv } from './config/app-config';
+import { HealthModule } from './health/health.module';
 import { ScheduleModule } from '@nestjs/schedule';
 import { WinstonModule, utilities as nestWinstonUtilities } from 'nest-winston';
 import * as winston from 'winston';
@@ -19,7 +23,10 @@ import { AuditModule } from './audit/audit.module';
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      validate: validateEnv,
     }),
+    // Default per-IP limit for every route; auth and browser log endpoints set stricter limits.
+    ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 600 }]),
     ScheduleModule.forRoot(),
     WinstonModule.forRoot({
       transports: [
@@ -57,9 +64,11 @@ import { AuditModule } from './audit/audit.module';
           // maxFiles: '10d', // Handled by LogCleanupService
           format: winston.format.combine(
             winston.format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss.SSS' }),
-            winston.format.printf(({ timestamp, level, message, context, stack }) => {
-              return `[${timestamp}] [${level.toUpperCase()}] [${context || 'App'}] ${message} ${stack || ''}`;
-            }),
+            winston.format.printf(
+              ({ timestamp, level, message, context, stack }) => {
+                return `[${timestamp}] [${level.toUpperCase()}] [${context || 'App'}] ${message} ${stack || ''}`;
+              },
+            ),
           ),
         }),
       ],
@@ -70,8 +79,13 @@ import { AuditModule } from './audit/audit.module';
     LogsModule,
     SystemModule,
     AuditModule,
+    HealthModule,
   ],
   controllers: [AppController],
-  providers: [AppService, LogCleanupService],
+  providers: [
+    AppService,
+    LogCleanupService,
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+  ],
 })
 export class AppModule {}

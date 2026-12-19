@@ -1,6 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
+import { isInside, resolveInside } from '../common/safe-path';
+import { writeFileAtomicSync } from '../common/atomic-write';
 
 @Injectable()
 export class SystemService {
@@ -64,10 +66,21 @@ export class SystemService {
 
     const backendPort = update.backendPort || currentBackendConfig['PORT'] || '4000';
     const frontendPort = update.frontendPort || currentFrontendConfig['PORT'] || '3000';
+    for (const [label, value] of [['Backend port', backendPort], ['Frontend port', frontendPort]]) {
+      const port = Number(value);
+      if (!/^\d+$/.test(value) || port < 1 || port > 65535) {
+        throw new BadRequestException(`${label} must be between 1 and 65535`);
+      }
+    }
 
     // Update Backend Config
     backendContent = this.updateEnvVariable(backendContent, 'PORT', backendPort);
-    backendContent = this.updateEnvVariable(backendContent, 'FRONTEND_URL', `http://localhost:${frontendPort}`);
+    // Only rewrite localhost URLs; a remote deployment's public URLs are left as configured.
+    backendContent = this.updateEnvVariable(
+      backendContent,
+      'FRONTEND_URL',
+      this.replaceLocalhostPort(currentBackendConfig['FRONTEND_URL'], frontendPort),
+    );
     
     // Update Google Callback URL if it exists
     // We parse the current content to check if the key exists and get its current value
@@ -91,13 +104,26 @@ export class SystemService {
 
     // Update Frontend Config
     frontendContent = this.updateEnvVariable(frontendContent, 'PORT', frontendPort);
-    frontendContent = this.updateEnvVariable(frontendContent, 'NEXT_PUBLIC_BACKEND_URL', `http://localhost:${backendPort}`);
+    frontendContent = this.updateEnvVariable(
+      frontendContent,
+      'NEXT_PUBLIC_BACKEND_URL',
+      this.replaceLocalhostPort(currentFrontendConfig['NEXT_PUBLIC_BACKEND_URL'], backendPort),
+    );
 
     // Write files
-    fs.writeFileSync(this.backendEnvPath, backendContent);
-    fs.writeFileSync(this.frontendEnvPath, frontendContent);
+    writeFileAtomicSync(this.backendEnvPath, backendContent);
+    writeFileAtomicSync(this.frontendEnvPath, frontendContent);
 
     return { success: true, message: 'Configuration updated. Please restart both servers.' };
+  }
+
+  /** Swaps the port of localhost URLs (comma-separated lists too); other URLs are kept unchanged. */
+  private replaceLocalhostPort(current: string | undefined, port: string): string {
+    if (!current) return `http://localhost:${port}`;
+    return current
+      .split(',')
+      .map((entry) => entry.trim().replace(/^(https?:\/\/(?:localhost|127\.0\.0\.1))(?::\d+)?(?=\/|$)/, `$1:${port}`))
+      .join(',');
   }
 
   private resolveLogPath(relativeLogPath: string): string {
@@ -106,10 +132,8 @@ export class SystemService {
     }
 
     // normalize and prevent absolute paths
-    const normalized = path.normalize(relativeLogPath).replace(/^[\/]+/, '');
-    const fullPath = path.resolve(this.logsRootPath, normalized);
-
-    if (!fullPath.startsWith(this.logsRootPath)) {
+    const fullPath = resolveInside(this.logsRootPath, relativeLogPath);
+    if (fullPath === this.logsRootPath || !isInside(this.logsRootPath, fullPath)) {
       throw new BadRequestException('Access denied');
     }
     return fullPath;

@@ -13,6 +13,7 @@ export type FileActionType =
   | 'UPLOAD'
   | 'MKDIR'
   | 'DELETE'
+  | 'DELETE_MULTIPLE'
   | 'RENAME'
   | 'RESTORE'
   | 'RESTORE_MULTIPLE';

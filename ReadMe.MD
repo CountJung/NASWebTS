@@ -87,10 +87,15 @@ PORT=4000
 FRONTEND_URL=http://localhost:3000
 GOOGLE_CLIENT_ID=your_google_client_id
 GOOGLE_CLIENT_SECRET=your_google_client_secret
-GOOGLE_CALLBACK_URL=http://localhost:4000/auth/google/callback
+GOOGLE_CALLBACK_URL=http://localhost:4000/api/auth/google/callback
 JWT_SECRET=your_jwt_secret
 ADMIN_EMAILS=admin@example.com
+# 선택: 업로드 최대 크기(MB, 0=제한 없음), 추가 CORS 허용 주소, 리버스 프록시 사용 여부
+# MAX_UPLOAD_SIZE_MB=0
+# CORS_ORIGINS=https://nas.example.com
+# TRUST_PROXY=true
 ```
+백엔드는 시작할 때 이 값들을 검사하고, 빠졌거나 잘못된 값이 있으면 목록을 보여 주고 멈춥니다.
 
 **Frontend (`frontend/.env.local`)**
 ```env
@@ -124,6 +129,16 @@ npm run start:dev
 cd frontend
 npm run dev
 ```
+
+### 4. Docker / 원격 배포
+`docker compose up -d --build`로 실행할 수 있습니다. HTTPS, 리버스 프록시, 방화벽, 백업 설정은 [DEPLOYMENT.md](DEPLOYMENT.md)를 참고하세요.
+
+### 5. 검증 명령
+```bash
+cd backend && npm test -- --runInBand && npm run build
+cd frontend && npm run lint && npm run build
+```
+상태 확인: `GET /api/health`
 
 ## 📝 라이선스
 This project is licensed under the UNLICENSED license.

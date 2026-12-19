@@ -26,6 +26,8 @@ function inferAction(handlerName: string): FileActionType {
       return 'MKDIR';
     case 'deleteFile':
       return 'DELETE';
+    case 'deleteMultipleFiles':
+      return 'DELETE_MULTIPLE';
     case 'renameFile':
       return 'RENAME';
     case 'restoreFile':

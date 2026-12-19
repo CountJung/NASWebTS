@@ -7,6 +7,7 @@ import CircularProgress from '@mui/material/CircularProgress';
 import Typography from '@mui/material/Typography';
 import { useAuth } from '../../../context/AuthContext';
 import { consumePostLoginRedirect } from '@/lib/post-login-redirect';
+import api from '@/lib/api';
 
 function CallbackContent() {
   const router = useRouter();
@@ -19,17 +20,24 @@ function CallbackContent() {
     if (handledRef.current) return;
     handledRef.current = true;
 
-    const token = searchParams.get('token');
-    if (!token) {
+    // The backend redirects here with a short-lived one-time code, never the token itself.
+    const code = searchParams.get('code');
+    if (!code) {
       router.replace('/login?error=missing_token');
       return;
     }
 
-    localStorage.setItem('accessToken', token);
-    // replace() keeps the token URL out of the back-button history.
-    checkAuth().then((ok) => {
-      router.replace(ok ? consumePostLoginRedirect() : '/login?error=session_failed');
-    });
+    api
+      .post<{ accessToken: string }>('/auth/exchange', { code })
+      .then(({ data }) => {
+        localStorage.setItem('accessToken', data.accessToken);
+        return checkAuth();
+      })
+      .catch(() => false)
+      .then((ok) => {
+        // replace() keeps the code URL out of the back-button history.
+        router.replace(ok ? consumePostLoginRedirect() : '/login?error=session_failed');
+      });
   }, [searchParams, checkAuth, router]);
 
   return null;

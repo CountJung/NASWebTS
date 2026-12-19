@@ -67,6 +67,11 @@ interface FileExplorerProps {
   mode?: ExplorerMode;
 }
 
+interface BulkResult {
+  succeeded: string[];
+  failed: { name: string; reason: string }[];
+}
+
 type Notice = { key: number; message: string; severity: 'success' | 'info' | 'warning' | 'error' };
 
 const GRID_ITEM_SIZE = { xs: 6, sm: 4, md: 3, lg: 2 } as const;
@@ -95,6 +100,13 @@ function parentFolderLabel(relativePath: string | undefined): string | undefined
   const parts = relativePath.split('/').filter(Boolean);
   parts.pop();
   return parts.length === 0 ? 'in Home' : `in /${parts.join('/')}`;
+}
+
+function originalFolderLabel(originalPath: string | undefined): string | undefined {
+  if (!originalPath) return undefined;
+  const parts = originalPath.split('/').filter(Boolean);
+  parts.pop();
+  return parts.length === 0 ? 'from Home' : `from /${parts.join('/')}`;
 }
 
 function sortFiles(files: FileInfo[], sort: SortState): FileInfo[] {
@@ -244,17 +256,16 @@ export default function FileExplorer({ mode = 'files' }: FileExplorerProps) {
 
   const deleteMutation = useMutation({
     mutationFn: async (targets: FileInfo[]) => {
-      const failed: string[] = [];
-      for (const file of targets) {
+      const pathToName = new Map<string, string>();
+      targets.forEach((file) => {
         const path = getItemPath(file);
-        try {
-          if (!path) throw new Error('Unknown location');
-          await api.delete('/files', { params: { path } });
-        } catch {
-          failed.push(file.name);
-        }
-      }
-      return { total: targets.length, failed };
+        if (path) pathToName.set(path, file.name);
+      });
+      const { data } = await api.post<BulkResult>('/files/delete-multiple', { paths: [...pathToName.keys()] });
+      return {
+        total: targets.length,
+        failed: data.failed.map((f) => pathToName.get(f.name) ?? f.name),
+      };
     },
     onSuccess: ({ total, failed }) => {
       setDeleteTargets(null);
@@ -266,18 +277,27 @@ export default function FileExplorer({ mode = 'files' }: FileExplorerProps) {
       if (failed.length === 0) notify(`${verb} ${pluralize(done, 'item')}${suffix}`);
       else notify(`${verb} ${done} of ${total}. Could not delete: ${failed.join(', ')}`, 'warning');
     },
+    onError: (err) => notify(getApiErrorMessage(err, 'Failed to delete'), 'error'),
   });
 
   const restoreMutation = useMutation({
     mutationFn: async (targets: FileInfo[]) => {
-      if (targets.length === 1) await api.post('/files/restore', { fileName: targets[0].name });
-      else await api.post('/files/restore-multiple', { fileNames: targets.map((f) => f.name) });
-      return targets.length;
+      const { data } = await api.post<BulkResult>('/files/restore-multiple', {
+        fileNames: targets.map((f) => f.name),
+      });
+      return data;
     },
-    onSuccess: (count) => {
+    onSuccess: ({ succeeded, failed }) => {
       clearSelection();
-      notify(`Restored ${pluralize(count, 'item')} to the original folder`);
       void invalidateFiles();
+      if (failed.length === 0) {
+        notify(`Restored ${pluralize(succeeded.length, 'item')} to the original folder`);
+      } else {
+        notify(
+          `Restored ${succeeded.length}, failed ${failed.length}: ${failed[0].name} (${failed[0].reason})`,
+          succeeded.length > 0 ? 'warning' : 'error',
+        );
+      }
     },
     onError: (err) => {
       void invalidateFiles();
@@ -480,6 +500,12 @@ export default function FileExplorer({ mode = 'files' }: FileExplorerProps) {
       </Box>
     );
 
+  const itemSubtitle = (file: FileInfo) => {
+    if (mode === 'recent') return parentFolderLabel(file.path);
+    if (mode === 'trash') return originalFolderLabel(file.originalPath);
+    return undefined;
+  };
+
   const renderEmptyState = () => {
     if (search.trim()) {
       return (
@@ -591,7 +617,7 @@ export default function FileExplorer({ mode = 'files' }: FileExplorerProps) {
                   itemId={id}
                   selected={selectedIds.has(id)}
                   actions={itemActions}
-                  subtitle={mode === 'recent' ? parentFolderLabel(file.path) : undefined}
+                  subtitle={itemSubtitle(file)}
                 />
               </Grid>
             );
@@ -646,7 +672,7 @@ export default function FileExplorer({ mode = 'files' }: FileExplorerProps) {
                   itemId={id}
                   selected={selectedIds.has(id)}
                   actions={itemActions}
-                  subtitle={mode === 'recent' ? parentFolderLabel(file.path) : undefined}
+                  subtitle={itemSubtitle(file)}
                 />
               );
             })}
