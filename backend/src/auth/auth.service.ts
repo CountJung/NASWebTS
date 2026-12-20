@@ -20,9 +20,9 @@ export class AuthService {
     if (user.role === UserRole.BANNED) {
       throw new ForbiddenException('BANNED_USER');
     }
-    
+
     const payload = { email: user.email, sub: user.id, role: user.role };
-    
+
     return {
       user,
       accessToken: this.jwtService.sign(payload),

@@ -16,7 +16,15 @@ import type { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import { LoginCodeStore } from './login-code.store';
 import { ExchangeCodeDto } from './auth.dto';
+import { SkipCsrf } from './csrf.guard';
 import { getFrontendUrl } from '../config/app-config';
+import {
+  clearSessionCookies,
+  CSRF_COOKIE,
+  readCookie,
+  SESSION_COOKIE,
+  setSessionCookies,
+} from './session-cookies';
 
 @Controller('auth')
 @Throttle({ default: { limit: 20, ttl: 60_000 } })
@@ -53,14 +61,47 @@ export class AuthController {
     }
   }
 
-  /** Swaps the one-time code from the redirect for the access token. */
+  /**
+   * Swaps the one-time code from the redirect for a session. The token goes into an httpOnly cookie,
+   * so page scripts never see it; the response only carries the CSRF token for write requests.
+   */
   @Post('exchange')
+  @SkipCsrf()
   @HttpCode(200)
-  exchange(@Body() body: ExchangeCodeDto) {
+  exchange(
+    @Body() body: ExchangeCodeDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
     const accessToken = this.loginCodes.redeem(body.code);
     if (!accessToken) {
       throw new UnauthorizedException('Sign-in code is invalid or expired');
     }
-    return { accessToken };
+    const csrfToken = setSessionCookies(
+      req,
+      res,
+      this.configService,
+      accessToken,
+    );
+    return { csrfToken };
+  }
+
+  /** Returns the CSRF token of the current session, e.g. after a page reload. */
+  @Get('csrf')
+  csrf(@Req() req: Request) {
+    const csrfToken = readCookie(req, CSRF_COOKIE);
+    if (!csrfToken || !readCookie(req, SESSION_COOKIE)) {
+      throw new UnauthorizedException('Not signed in');
+    }
+    return { csrfToken };
+  }
+
+  /** Ends the browser session by clearing the cookies. */
+  @Post('logout')
+  @SkipCsrf()
+  @HttpCode(200)
+  logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    clearSessionCookies(req, res, this.configService);
+    return { success: true };
   }
 }

@@ -4,6 +4,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { validateEnv } from './config/app-config';
 import { HealthModule } from './health/health.module';
+import { CsrfGuard } from './auth/csrf.guard';
 import { ScheduleModule } from '@nestjs/schedule';
 import { WinstonModule, utilities as nestWinstonUtilities } from 'nest-winston';
 import * as winston from 'winston';
@@ -86,6 +87,7 @@ import { AuditModule } from './audit/audit.module';
     AppService,
     LogCleanupService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: CsrfGuard },
   ],
 })
 export class AppModule {}
