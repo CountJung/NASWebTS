@@ -342,10 +342,10 @@ export default function FileExplorer({ mode = 'files' }: FileExplorerProps) {
       setIsDownloading(true);
       try {
         if (targets.length === 1 && targets[0].type === 'file') {
-          await downloadFile(paths[0], targets[0].name);
+          await downloadFile(paths[0]);
         } else {
-          notify('Preparing ZIP file…', 'info');
           await downloadAsZip(paths);
+          notify('The ZIP file is being prepared. Your browser will show its progress.', 'info');
         }
       } catch (err) {
         notify(getApiErrorMessage(err, 'Download failed'), 'error');

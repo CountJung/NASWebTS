@@ -51,6 +51,16 @@ describe('FilesService (filesystem)', () => {
       await expect(service.listFiles(p)).rejects.toThrow(BadRequestException);
     });
 
+    it('works with folders whose names start with two dots', async () => {
+      await service.createDirectory('/', '..foo');
+      await write('..foo/inner.txt', 'ok');
+
+      const listing = await service.listFiles('/..foo');
+      expect(listing.map((f) => f.name)).toEqual(['inner.txt']);
+      await service.renameFile('/..foo/inner.txt', '..bar.txt');
+      expect(exists('..foo/..bar.txt')).toBe(true);
+    });
+
     it('refuses to download outside the root', async () => {
       await expect(
         service.downloadFile('../nas-secret/key.txt'),

@@ -15,6 +15,7 @@ Last reviewed: 2026-12-19
   - Done 2026-12-19: global `ValidationPipe` (whitelist) with DTOs in `files.dto.ts`, `users.dto.ts`, `system.dto.ts`, `logs.dto.ts`, `auth.dto.ts`.
 - [ ] Remove JWT tokens from OAuth callback URLs. Move login state to secure, httpOnly, sameSite cookies or another flow that does not leak tokens through browser history, logs, or referrers.
   - Partly done 2026-12-19: the OAuth redirect now carries a 60-second single-use code that the frontend exchanges at `POST /api/auth/exchange`, so the JWT never appears in a URL. The token is still kept in `localStorage`; moving to httpOnly cookies is a deployment decision (same-site vs. cross-site setup).
+  - What the cookie switch would take (decision pending, 2026-12-20): `POST /api/auth/exchange` sets an `httpOnly`, `SameSite=Lax` cookie instead of returning the token; `JwtStrategy` reads that cookie; the frontend calls the API with `withCredentials` and stops using `localStorage`; logout becomes a backend call that clears the cookie; state-changing requests need CSRF protection (e.g. a double-submit token header); download tickets keep working unchanged. On the LAN setup (`http://<nas-ip>:3000` and `:4000`) the cookie cannot be `Secure` because there is no HTTPS, and frontend and backend count as the same site, so `SameSite=Lax` works. If the frontend is ever served from a different site than the API, the cookie needs `SameSite=None; Secure`, i.e. HTTPS on both.
 - [x] Add production CORS/origin configuration for remote access. Support explicit allowed origins instead of a single localhost-derived value.
   - Done 2026-12-19: `FRONTEND_URL` and `CORS_ORIGINS` accept comma-separated origins; `Content-Disposition` is exposed for downloads.
 - [x] Add upload limits and safety controls: max file size, max file count, allowed/blocked names, reserved names, duplicate strategy, and clear error responses.
@@ -70,6 +71,12 @@ Last reviewed: 2026-12-19
   - Done 2026-12-19: `DEPLOYMENT.md`.
 - [x] Add CI commands for frontend lint/build and backend test/build.
   - Done 2026-12-19: `.github/workflows/ci.yml` (backend test+build, frontend lint+build).
+
+## Follow-ups (2026-12-20, branch `claude/download-streaming`)
+
+- [x] Downloads no longer go through a blob in page memory. `POST /api/files/download-ticket` returns a one-time link (60 s, single use, bound to the requested paths and the signed-in user for the audit log); the browser downloads from `GET /api/files/stream` with its own download manager. Large files stream to disk.
+- [x] Folder and file names that merely start with two dots (e.g. `..foo`) were rejected as path traversal by `isInside`; now only a whole `..` segment counts as leaving the root. Covered by `safe-path.spec.ts` and `files.service.fs.spec.ts`.
+- [x] Documented in `DEPLOYMENT.md` that Recent does not follow symlinked folders while direct paths do.
 
 ## UI/UX Pass (2026-12-18, branch `claude/ui-ux-improvements`)
 

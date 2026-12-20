@@ -18,7 +18,10 @@ function inferAction(handlerName: string): FileActionType {
     case 'getTrashFiles':
       return 'TRASH';
     case 'downloadFile':
+    case 'streamDownload':
       return 'DOWNLOAD';
+    case 'createDownloadTicket':
+      return 'DOWNLOAD_TICKET';
     case 'downloadMultipleFiles':
       return 'DOWNLOAD_MULTIPLE';
     case 'uploadFile':
@@ -51,6 +54,7 @@ type AuditRequest = {
   query?: Record<string, unknown>;
   body?: Record<string, unknown>;
   file?: { originalname?: string; size?: number };
+  auditPaths?: string[];
 };
 
 const text = (value: unknown): string | undefined =>
@@ -105,7 +109,7 @@ export class FileAuditInterceptor implements NestInterceptor {
         ip: req.ip,
         userAgent: text(req.headers?.['user-agent']),
         path: text(query.path) ?? text(body.path),
-        paths: list(body.paths),
+        paths: list(body.paths) ?? list(req.auditPaths),
         fileName: text(body.fileName) ?? uploadName(req.file?.originalname),
         fileNames: list(body.fileNames),
         newName: text(body.newName) ?? text(body.name),
