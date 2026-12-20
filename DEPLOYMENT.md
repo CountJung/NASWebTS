@@ -10,7 +10,8 @@ proxy or tunnel options in section 3 instead of opening the ports directly.
 ## 1. Configure
 
 1. Copy `backend/.env.example` to `backend/.env` and fill in:
-   - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`. Google only accepts HTTPS redirect URIs (localhost is the only http exception) and rejects raw IP hosts, so even for LAN use the callback must go through an HTTPS domain, e.g. `https://<your-domain>.synology.me/api/auth/google/callback` via the DSM reverse proxy (Control Panel > Login Portal > Advanced > Reverse Proxy, forwarding `/api` to `localhost:4000`). Register the same URL in Google Cloud Console. Day-to-day app access can still be over the LAN.
+   - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`. Google only accepts HTTPS redirect URIs (localhost is the only http exception) and rejects raw IP hosts, so even for LAN use the callback must go through an HTTPS domain. The DSM reverse proxy (Control Panel > Login Portal > Advanced > Reverse Proxy) routes by hostname, not by path, so it cannot forward only `/api` on your main DDNS name. Give the backend its own hostname instead, e.g. source `https://nasweb.<your-domain>.synology.me:443` -> destination `http://localhost:4000` (Synology DDNS provides a wildcard record, and the certificate needs a matching wildcard SAN, `*.<your-domain>.synology.me`). Then set `GOOGLE_CALLBACK_URL=https://nasweb.<your-domain>.synology.me/api/auth/google/callback` and register the same URL in Google Cloud Console. Day-to-day app access can still be over the LAN.
+     Note: this hostname proxies the whole backend, so every `/api` endpoint becomes reachable from the internet (sign-in is still required, and rate limits apply). If you want only the callback exposed, put a path-aware proxy (Caddy/nginx container) in front instead of the DSM rule.
    - `JWT_SECRET`: a long random string (`openssl rand -base64 48`).
    - `ADMIN_EMAILS`: your Google account(s).
    - `FRONTEND_URL`: the URL of the web app as browsers reach it (e.g. `http://<nas-ip>:3000` on the LAN). Add other origins to `CORS_ORIGINS` if needed.
@@ -38,7 +39,8 @@ Volumes on the host:
 
 ## 3. Optional: HTTPS and reverse proxy for remote access
 
-LAN access with Google sign-in needs no reverse proxy. For access from
+LAN access still needs the callback hostname above, but no reverse proxy
+for the app itself. For access from
 outside the LAN, serve both apps from one HTTPS origin, routing `/api` to
 the backend. Example `Caddyfile`:
 
