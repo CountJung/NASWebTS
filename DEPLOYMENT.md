@@ -17,6 +17,7 @@ proxy or tunnel options in section 3 instead of opening the ports directly.
    - `FRONTEND_URL`: the URL of the web app as browsers reach it (e.g. `http://<nas-ip>:3000` on the LAN). Add other origins to `CORS_ORIGINS` if needed.
    - `MAX_UPLOAD_SIZE_MB` if you want an upload limit (unset = no limit).
    - `TRUST_PROXY=true` when running behind a reverse proxy, so rate limits and audit logs see real client IPs.
+   - `COOKIE_SECURE` (default `auto`): the sign-in session is an httpOnly cookie on the backend host. On plain-HTTP LAN access it cannot be marked Secure; `auto` marks it Secure automatically when the request arrives over HTTPS (with `TRUST_PROXY=true` behind a proxy). The frontend and backend must be the same site (same host name or the same registrable domain, ports don't matter), which holds for `http://<nas-ip>:3000` with `http://<nas-ip>:4000` and for a single HTTPS origin.
 2. Set `NEXT_PUBLIC_BACKEND_URL` (shell or a root `.env` file next to `docker-compose.yml`) to the URL browsers use to reach the backend API, e.g. `http://<nas-ip>:4000` on the LAN. It is compiled into the frontend at build time, so rebuild after changing it.
 
 The backend checks these settings at startup and refuses to start with a clear list of problems.

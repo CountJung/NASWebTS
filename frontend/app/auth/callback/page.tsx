@@ -7,7 +7,7 @@ import CircularProgress from '@mui/material/CircularProgress';
 import Typography from '@mui/material/Typography';
 import { useAuth } from '../../../context/AuthContext';
 import { consumePostLoginRedirect } from '@/lib/post-login-redirect';
-import api from '@/lib/api';
+import api, { setCsrfToken } from '@/lib/api';
 
 function CallbackContent() {
   const router = useRouter();
@@ -28,9 +28,10 @@ function CallbackContent() {
     }
 
     api
-      .post<{ accessToken: string }>('/auth/exchange', { code })
+      // The backend stores the session in an httpOnly cookie; the page only keeps the CSRF token.
+      .post<{ csrfToken: string }>('/auth/exchange', { code })
       .then(({ data }) => {
-        localStorage.setItem('accessToken', data.accessToken);
+        setCsrfToken(data.csrfToken);
         return checkAuth();
       })
       .catch(() => false)

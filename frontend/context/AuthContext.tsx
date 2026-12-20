@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import api from '../lib/api';
+import api, { setCsrfToken } from '../lib/api';
 import { User } from '../types/user';
 
 interface AuthContextType {
@@ -30,19 +30,15 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const router = useRouter();
 
   const checkAuth = useCallback(async () => {
-    const token = localStorage.getItem('accessToken');
-    if (!token) {
-      setLoading(false);
-      return false;
-    }
-
+    // The session cookie is httpOnly, so ask the backend who is signed in.
     try {
       const response = await api.get('/users/me');
+      const { data } = await api.get<{ csrfToken: string }>('/auth/csrf');
+      setCsrfToken(data.csrfToken);
       setUser(response.data);
       return true;
-    } catch (error) {
-      console.error('Failed to fetch user profile', error);
-      localStorage.removeItem('accessToken');
+    } catch {
+      setCsrfToken(null);
       setUser(null);
       return false;
     } finally {
@@ -59,7 +55,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   }, [router]);
 
   const logout = useCallback((redirectTo: string = '/login') => {
-    localStorage.removeItem('accessToken');
+    // Clearing the httpOnly cookie needs the backend; navigate either way.
+    void api.post('/auth/logout').catch(() => undefined);
+    setCsrfToken(null);
     setUser(null);
     router.push(redirectTo);
   }, [router]);

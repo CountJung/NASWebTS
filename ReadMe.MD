@@ -25,7 +25,7 @@
 
 ### 1. 사용자 인증 및 권한 관리 (Authentication & RBAC)
 - **Google OAuth 로그인**: 구글 계정을 연동한 로그인 지원.
-- **JWT 인증**: Access Token 기반의 API 보안 처리.
+- **세션 쿠키 인증**: 로그인 후 JWT를 httpOnly 쿠키(`nas_session`)에 담아 페이지 스크립트가 토큰을 볼 수 없게 하고, 쓰기 요청은 CSRF 토큰(`X-CSRF-Token`)으로 한 번 더 확인합니다. 스크립트용으로 `Authorization: Bearer` 헤더도 계속 받습니다.
 - **사용자 역할(Role)**:
   - `ADMIN`: 모든 기능 접근 가능 (사용자 관리, 시스템 설정 포함).
   - `USER`: 파일 탐색 및 기본 기능 사용 가능.
