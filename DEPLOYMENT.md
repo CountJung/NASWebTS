@@ -37,6 +37,8 @@ Volumes on the host:
 | `./backend-data` | `users.json` (accounts and roles) |
 | `./backend-logs` | Application, error and audit logs |
 
+Symbolic links inside `nas-storage` are followed when you open, download or upload through a folder path, so a link to another disk works like a normal folder. The Recent view does not follow symlinked folders while scanning (to avoid loops), so files reached only through a link do not appear in Recent.
+
 ## 3. Optional: HTTPS and reverse proxy for remote access
 
 LAN access still needs the callback hostname above, but no reverse proxy

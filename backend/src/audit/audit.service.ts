@@ -10,6 +10,7 @@ export type FileActionType =
   | 'TRASH'
   | 'DOWNLOAD'
   | 'DOWNLOAD_MULTIPLE'
+  | 'DOWNLOAD_TICKET'
   | 'UPLOAD'
   | 'MKDIR'
   | 'DELETE'

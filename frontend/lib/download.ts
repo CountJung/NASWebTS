@@ -1,50 +1,32 @@
 import api from './api';
 
-/** Reads the file name from a Content-Disposition header, handling RFC 5987 and URI-encoded names. */
-export function parseContentDispositionFileName(header: string | undefined | null): string | null {
-  if (!header) return null;
+const BACKEND_URL = (process.env.NEXT_PUBLIC_BACKEND_URL || 'http://localhost:4000').replace(/\/+$/, '');
 
-  const extended = /filename\*\s*=\s*(?:UTF-8'')?([^;]+)/i.exec(header);
-  const plain = /filename\s*=\s*("([^"]*)"|[^;]+)/i.exec(header);
-  const raw = extended?.[1] ?? plain?.[2] ?? plain?.[1];
-  if (!raw) return null;
-
-  const trimmed = raw.trim().replace(/^"|"$/g, '');
-  try {
-    return decodeURIComponent(trimmed);
-  } catch {
-    return trimmed;
-  }
-}
-
-export function saveBlob(blob: Blob, fileName: string): void {
-  const url = window.URL.createObjectURL(blob);
+/**
+ * Starts a browser-native download.
+ *
+ * The signed-in API call asks the backend for a one-time link (valid for one minute, for these paths only),
+ * then the browser downloads from that link directly. The file is streamed to disk by the browser's own
+ * download manager, so large NAS files no longer have to fit in page memory the way a blob download did,
+ * and the browser shows its normal progress bar.
+ */
+async function startDownload(paths: string[]): Promise<void> {
+  const { data } = await api.post<{ url: string }>('/files/download-ticket', { paths });
   const link = document.createElement('a');
-  link.href = url;
-  link.setAttribute('download', fileName);
+  link.href = `${BACKEND_URL}${data.url}`;
+  link.rel = 'noopener';
+  link.style.display = 'none';
   document.body.appendChild(link);
   link.click();
   link.remove();
-  // Give the browser a moment to start the download before releasing the object URL.
-  window.setTimeout(() => window.URL.revokeObjectURL(url), 10_000);
 }
 
-/**
- * Downloads a single file through the authenticated API client.
- * A plain window.open() cannot send the Authorization header, so it would be rejected by the backend.
- */
-export async function downloadFile(path: string, fallbackName: string): Promise<void> {
-  const response = await api.get<Blob>('/files/download', {
-    params: { path },
-    responseType: 'blob',
-  });
-  const fileName = parseContentDispositionFileName(response.headers['content-disposition']) ?? fallbackName;
-  saveBlob(response.data, fileName);
+/** Downloads one file. */
+export function downloadFile(path: string): Promise<void> {
+  return startDownload([path]);
 }
 
-export async function downloadAsZip(paths: string[]): Promise<void> {
-  const response = await api.post<Blob>('/files/download-multiple', { paths }, { responseType: 'blob' });
-  const fileName =
-    parseContentDispositionFileName(response.headers['content-disposition']) ?? `download_${Date.now()}.zip`;
-  saveBlob(response.data, fileName);
+/** Downloads folders or several items as one ZIP file. */
+export function downloadAsZip(paths: string[]): Promise<void> {
+  return startDownload(paths);
 }

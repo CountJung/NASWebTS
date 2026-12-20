@@ -79,3 +79,9 @@ export class UploadBodyDto {
   )
   path?: string;
 }
+
+export class TicketQueryDto {
+  @IsString()
+  @MaxLength(128)
+  ticket!: string;
+}

@@ -11,6 +11,7 @@ import {
   Patch,
   StreamableFile,
   UseGuards,
+  Req,
 } from '@nestjs/common';
 import { FilesService } from './files.service';
 import type { Response } from 'express';
@@ -30,20 +31,17 @@ import {
   RestoreMultipleDto,
   UploadBodyDto,
 } from './files.dto';
-
-/** RFC 6266 header that keeps non-ASCII (e.g. Korean) file names intact. */
-function contentDisposition(fileName: string): string {
-  const fallback = fileName
-    .replace(/[^\x20-\x7e]/g, '_')
-    .replace(/["\\]/g, '_');
-  return `attachment; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(fileName)}`;
-}
+import { contentDisposition } from './content-disposition';
+import { DownloadTicketStore } from './download-ticket.store';
 
 @Controller('files')
 @UseGuards(AuthGuard('jwt'), RolesGuard)
 @UseInterceptors(FileAuditInterceptor)
 export class FilesController {
-  constructor(private readonly filesService: FilesService) {}
+  constructor(
+    private readonly filesService: FilesService,
+    private readonly downloadTickets: DownloadTicketStore,
+  ) {}
 
   @Get()
   @Roles(UserRole.ADMIN, UserRole.USER, UserRole.GUEST)
@@ -98,6 +96,21 @@ export class FilesController {
     });
 
     return new StreamableFile(stream);
+  }
+
+  /**
+   * Checks the paths and returns a one-time link the browser can download from directly
+   * (streamed to disk, so large files do not have to fit in browser memory).
+   */
+  @Post('download-ticket')
+  @Roles(UserRole.ADMIN, UserRole.USER, UserRole.GUEST)
+  async createDownloadTicket(
+    @Body() body: PathsBodyDto,
+    @Req() req: { user?: { userId?: string; email?: string; role?: string } },
+  ) {
+    await this.filesService.assertDownloadable(body.paths);
+    const ticket = this.downloadTickets.issue(req.user ?? {}, body.paths);
+    return { url: `/api/files/stream?ticket=${encodeURIComponent(ticket)}` };
   }
 
   @Post('mkdir')

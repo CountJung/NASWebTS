@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { FilesController } from './files.controller';
 import { FilesService } from './files.service';
 import { AuditService } from '../audit/audit.service';
+import { DownloadTicketStore } from './download-ticket.store';
 
 describe('FilesController', () => {
   let controller: FilesController;
@@ -10,6 +11,7 @@ describe('FilesController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [FilesController],
       providers: [
+        DownloadTicketStore,
         {
           provide: FilesService,
           useValue: {

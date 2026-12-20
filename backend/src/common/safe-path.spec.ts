@@ -35,6 +35,22 @@ describe('safe-path', () => {
       expect(isInside(root, path.resolve('/srv/nas-evil/file'))).toBe(false);
     });
 
+    it.each(['/..foo', '..foo/bar', '/docs/...', '/a/..b/c', '/.. spaced'])(
+      'accepts %p, a name that only starts with dots',
+      (input) => {
+        const resolved = resolveInside(root, input);
+        expect(isInside(root, resolved)).toBe(true);
+        expect(path.relative(root, resolved)).not.toBe('..');
+      },
+    );
+
+    it('still rejects ".." as a whole segment next to dotted names', () => {
+      expect(() => resolveInside(root, '..foo/../../etc')).toThrow(
+        BadRequestException,
+      );
+      expect(() => resolveInside(root, '/..')).toThrow(BadRequestException);
+    });
+
     it('rejects NUL bytes', () => {
       expect(() => resolveInside(root, 'a\0b')).toThrow(BadRequestException);
     });

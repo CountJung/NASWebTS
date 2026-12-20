@@ -7,6 +7,8 @@ import * as path from 'path';
 import { mkdirSync } from 'fs';
 import { FilesController } from './files.controller';
 import { FilesService } from './files.service';
+import { FileStreamController } from './file-stream.controller';
+import { DownloadTicketStore } from './download-ticket.store';
 import { AuditModule } from '../audit/audit.module';
 import { FileAuditInterceptor } from '../audit/file-audit.interceptor';
 import { readUploadLimits } from '../config/app-config';
@@ -39,7 +41,7 @@ import { readUploadLimits } from '../config/app-config';
       },
     }),
   ],
-  controllers: [FilesController],
-  providers: [FilesService, FileAuditInterceptor],
+  controllers: [FilesController, FileStreamController],
+  providers: [FilesService, FileAuditInterceptor, DownloadTicketStore],
 })
 export class FilesModule {}

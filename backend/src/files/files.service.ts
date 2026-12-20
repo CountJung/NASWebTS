@@ -377,6 +377,37 @@ export class FilesService {
     return newest;
   }
 
+  /** True when the client path names an existing regular file. */
+  async isFile(userPath: string): Promise<boolean> {
+    try {
+      return (await fs.stat(this.validatePath(userPath))).isFile();
+    } catch (error) {
+      if (error instanceof BadRequestException) throw error;
+      return false;
+    }
+  }
+
+  /**
+   * Validates download paths up front (inside storage, not the root, at least one exists),
+   * so a download link is only handed out for something that can actually be sent.
+   */
+  async assertDownloadable(userPaths: string[]): Promise<void> {
+    const fullPaths = userPaths.map((p) => this.validatePath(p));
+    if (fullPaths.some((p) => p === this.rootPath)) {
+      throw new BadRequestException(
+        'Select files or folders inside storage to download',
+      );
+    }
+    const found = await Promise.all(fullPaths.map((p) => pathExists(p)));
+    if (!found.some(Boolean)) {
+      throw new NotFoundException(
+        userPaths.length === 1
+          ? 'File not found'
+          : 'None of the selected items exist',
+      );
+    }
+  }
+
   async downloadFile(
     userPath: string,
   ): Promise<{ stream: StreamableFile; fileName: string; size: number }> {

@@ -19,10 +19,10 @@ export const MAX_NAME_LENGTH = 255;
 /** True when `target` is `root` itself or somewhere below it. Both must be absolute, resolved paths. */
 export function isInside(root: string, target: string): boolean {
   const relative = path.relative(root, target);
-  return (
-    relative === '' ||
-    (!relative.startsWith('..') && !path.isAbsolute(relative))
-  );
+  if (relative === '') return true;
+  if (path.isAbsolute(relative)) return false; // e.g. another drive on Windows
+  // Only a leading ".." *segment* means "outside"; names like "..foo" are ordinary folders.
+  return relative !== '..' && !relative.startsWith(`..${path.sep}`);
 }
 
 /** True when `target` is strictly below `root` (not `root` itself). */
